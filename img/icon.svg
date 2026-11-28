@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- 麻醉誘島 App 圖示(原創):海、沙灘小島、椰子樹、綠色手術帽小麻 -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE9EE"/><stop offset="1" stop-color="#FFF8EF"/></linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7EC4CF"/><stop offset="1" stop-color="#4F9FB3"/></linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#sky)"/>
+  <circle cx="392" cy="120" r="44" fill="#FFD27A"/>
+  <rect y="300" width="512" height="212" fill="url(#sea)"/>
+  <path d="M0 318 Q64 300 128 318 T256 318 T384 318 T512 318" fill="none" stroke="#FFFFFF" stroke-width="8" opacity=".7"/>
+  <ellipse cx="256" cy="352" rx="200" ry="58" fill="#F1D5AE"/>
+  <ellipse cx="256" cy="338" rx="186" ry="46" fill="#FFF6E6"/>
+  <!-- 椰子樹 -->
+  <path d="M120 336 Q112 250 140 190" fill="none" stroke="#B98756" stroke-width="16" stroke-linecap="round"/>
+  <path d="M140 190 Q100 160 62 182 M140 190 Q150 140 196 136 M140 190 Q186 178 214 214 M140 190 Q110 200 96 244" fill="none" stroke="#5DAE8B" stroke-width="20" stroke-linecap="round"/>
+  <!-- 小麻 -->
+  <rect x="236" y="250" width="104" height="90" rx="30" fill="#8FC1B5"/>
+  <circle cx="288" cy="214" r="58" fill="#F6D7C3"/>
+  <path d="M228 206 Q232 146 288 144 Q344 146 348 206 Z" fill="#5E9C76"/>
+  <circle cx="268" cy="222" r="7" fill="#3B3347"/>
+  <circle cx="308" cy="222" r="7" fill="#3B3347"/>
+  <circle cx="256" cy="240" r="9" fill="#F4A9B8" opacity=".8"/>
+  <circle cx="320" cy="240" r="9" fill="#F4A9B8" opacity=".8"/>
+  <path d="M276 246 Q288 256 300 246" fill="none" stroke="#3B3347" stroke-width="5" stroke-linecap="round"/>
+  <path d="M322 286 q34 6 44 -28" fill="none" stroke="#3B3347" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="368" cy="254" r="12" fill="none" stroke="#3B3347" stroke-width="6"/>
+</svg>
