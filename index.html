@@ -34,7 +34,7 @@ if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostnam
       <button id="v3d" type="button" aria-pressed="true">3D 島嶼</button>
       <button id="vList" type="button" aria-pressed="false">書目清單</button>
     </div>
-    <button class="wxtoggle" id="sndToggle" type="button" aria-pressed="false" title="海邊背景音效">🔇 音效關</button>
+    <button class="wxtoggle" id="sndToggle" type="button" aria-pressed="false" title="bossa nova 背景音樂與海浪聲">🔇 音樂關</button>
     <button class="wxtoggle" id="wxToggle" type="button" aria-expanded="false">⛅ 天氣與時間</button>
     <div class="wxbar closed" id="wxbar">
       <span class="lbl">時間</span>
@@ -55,7 +55,10 @@ if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostnam
     <div class="wxbar closed lookbar" id="lookbar" role="group" aria-label="裝扮小麻"></div>
     <button class="wxtoggle" id="decoToggle" type="button" aria-expanded="false">🪴 佈置</button>
     <div class="wxbar closed decobar-p" id="decobar" role="group" aria-label="島嶼佈置"></div>
+    <button class="wxtoggle" id="dailyToggle" type="button">📅 每日任務</button>
+    <button class="wxtoggle" id="wrongToggle" type="button">📕 錯題本</button>
     <button class="wxtoggle" id="colToggle" type="button">📒 收集冊</button>
+    <button class="wxtoggle" id="petToggle" type="button">🐾 寵物</button>
     <button class="wxtoggle" id="offToggle" type="button" aria-expanded="false">🏖️ 下班</button>
     <div class="wxbar closed offbar" id="offbar" role="group" aria-label="下班活動">
       <span class="lbl">下班囉!想做什麼?</span>
@@ -76,8 +79,7 @@ if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostnam
     <div class="stage" id="stage">
       <div class="loading" id="loading">麻醉誘島載入中⋯</div>
       <div class="labels" id="labels"><div class="tip3" id="tip3" hidden></div></div>
-      <button class="orstart" id="orStart" type="button">🏥 開始情境模擬</button>
-      <button class="orleave" id="orLeave" type="button">🚪 離開模擬手術室</button>
+      <div class="orbtns"><button class="orstart" id="orStart" type="button">🏥 開始情境模擬</button><button class="orleave" id="orLeave" type="button">🚪 離開模擬手術室</button></div>
       <aside class="orpanel" id="orPanel" hidden aria-live="polite"></aside>
       <aside class="orpanel" id="wishPanel" hidden aria-live="polite"></aside>
       <div class="hud hint" id="hint">點沙灘小麻會走過去 · 點街區進入科別</div>
@@ -121,6 +123,7 @@ if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostnam
 <script src="data/safety.js"></script>
 <script src="data/qbank.js"></script>
 <script src="data/scenarios.js"></script>
+<script src="data/cards.js"></script>
 <script src="js/assemble.js"></script>
 <script src="js/icons.js"></script>
 <script src="js/overview.js"></script>

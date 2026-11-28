@@ -11,6 +11,7 @@
    - 小麻進出模擬手術室(只能走門)、手術室裡走動、走去恢復室
    - 模擬一位連線朋友:故意送出直接穿過手術台、牆、書櫃的位置,畫面上的朋友不能穿過去
    - 手術室成員(巡迴護理師、呼救進來的主治醫師與 CRNA)不能卡在牆裡
+   - 寵物一路跟著小麻(也會去撿垃圾、金幣),不能穿過東西或牆
    加 --baseline 會關掉每一格畫面的防穿模保護(只剩路線規劃),用來確認這個檢查真的抓得到穿模。
    有任何穿模就列出來並以 exit code 1 結束。改到任何會動的東西、障礙物、牆、擺設之後都要跑一次。 */
 const http=require("http"), fs=require("fs"), path=require("path");
@@ -26,7 +27,7 @@ const srv=http.createServer((q,r)=>{ let f=path.join(ROOT,decodeURIComponent(q.u
   if(process.env.THREE_DIR){ const T=path.resolve(process.env.THREE_DIR);
     await pg.route("https://cdn.jsdelivr.net/npm/three@0.160.0/**",r=>{ const rel=new URL(r.request().url()).pathname.replace("/npm/three@0.160.0/",""), f=path.join(T,rel); if(fs.existsSync(f)) r.fulfill({body:fs.readFileSync(f),contentType:"application/javascript"}); else r.abort(); }); }
   await pg.route(/unpkg\.com|fonts\.g/,r=>r.abort());
-  await pg.addInitScript(()=>{ localStorage.setItem("island-name","檢查"); localStorage.setItem("island-role","SNA"); localStorage.removeItem("island-wx"); });
+  await pg.addInitScript(()=>{ localStorage.setItem("island-name","檢查"); localStorage.setItem("island-role","SNA"); localStorage.setItem("island-pet",JSON.stringify({kind:"otter",name:"檢查",col:"#4FA3E0",acc:"hat"})); localStorage.removeItem("island-wx"); });
   if(BASE) await pg.addInitScript(()=>{ window.__noSolid=true; });
   await pg.goto(`http://localhost:${port}/index.html`); await pg.waitForFunction(()=>window.__world,null,{timeout:120000});
   await pg.evaluate(()=>{ const f=document.querySelector(".intro form"); if(f) f.requestSubmit(); });
