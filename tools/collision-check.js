@@ -6,8 +6,8 @@
    設定 THREE_DIR=<three@0.160.0 套件資料夾>(例如 node_modules/three)改用本機檔案。
 
    檢查內容:每一格畫面呼叫 world._clipCheck(),看有沒有人卡進障礙物或牆裡
-   - 小麻在各座島上隨機走動(繞開書櫃、樹、擺設、小攤販、玩家佈置)
-   - 直接點在樹、擺設、小攤販上:小麻要停在旁邊,走到了、站著的地方也不能在東西裡面
+   - 小麻在各座島上隨機走動(繞開書櫃、樹、擺設、好麻吉超商與戶外桌椅、玩家佈置)
+   - 直接點在樹、擺設、超商、桌椅上:小麻要停在旁邊,走到了、站著的地方也不能在東西裡面
    - 小麻進出模擬手術室(只能走門)、手術室裡走動、走去恢復室
    - 模擬一位連線朋友:故意送出直接穿過手術台、牆、書櫃的位置,畫面上的朋友不能穿過去
    - 手術室成員(巡迴護理師、呼救進來的主治醫師與 CRNA)不能卡在牆裡
@@ -40,7 +40,7 @@ const srv=http.createServer((q,r)=>{ let f=path.join(ROOT,decodeURIComponent(q.u
   // ① 各座島隨機走動
   const per=QUICK?2:5;
   for(let i=0;i<isl.length;i++){ const [cx,cz,R]=isl[i]; for(let k=0;k<per;k++){ const a=rnd()*Math.PI*2, r=4+rnd()*(R-7); await walkTo(cx+Math.cos(a)*r,cz+Math.sin(a)*r); } }
-  // ①b 直接點在樹、擺設、小攤販上(目的地在東西裡面):要停在東西旁邊,不能走進去
+  // ①b 直接點在樹、擺設、超商、桌椅上(目的地在東西裡面):要停在東西旁邊,不能走進去
   { const obs=await pg.evaluate(()=>window.__world._obsAll()); const pick=[]; const step=Math.max(1,Math.floor(obs.length/(QUICK?6:18))); for(let i=0;i<obs.length;i+=step) pick.push(obs[i]);
     for(const [x,z] of pick){ await walkTo(x,z,20000); await pg.waitForTimeout(400); } }
   // ② 模擬手術室:走進去、在裡面走動、走去恢復室、再出來
