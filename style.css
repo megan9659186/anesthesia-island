@@ -509,7 +509,27 @@ body.decoing .hint{display:none}
 .ans .qbook:hover{border-color:var(--accent);background:#FDEFF3}
 /* 技能:金幣夠了但還沒解鎖 */
 .sk.can{opacity:1;cursor:pointer;background:#FFF8E6;border-color:#F2C94C}.sk.can .tag{color:#B36B00;font-weight:700}
-/* 小攤販 */
+/* 好麻吉超市(商品格子沿用 .shop) */
+.store .box{border-top:6px solid #D9A84E}
+.store h2 .h24{font-size:12px;font-weight:700;color:#8A6A1E;background:#FFF3D6;border:1px solid #E9CF8E;border-radius:999px;padding:2px 8px;margin-left:6px;vertical-align:middle}
+.store .stabs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 6px}
+.store .stab{font:inherit;font-size:13px;border:1.5px solid #E2D6C4;background:#fff;color:var(--ink);border-radius:999px;padding:5px 12px;cursor:pointer}
+.store .stab:hover{border-color:#D9A84E;background:#FFF8E6}
+.store .stab.on{background:#1F2A44;border-color:#1F2A44;color:#FFE7A8;font-weight:700}
+.store .tray{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:8px 0;padding:8px 12px;border-radius:12px;background:#FFF8E6;border:1px dashed #E2C27A;font-size:13px;color:var(--ink-2)}
+.store .tray.empty{display:block}
+.store .eatgo{font:inherit;font-size:13px;font-weight:700;border:0;border-radius:999px;padding:6px 14px;background:#F26B5B;color:#fff;cursor:pointer}
+.store .eatgo:hover{background:#E0533F}
+/* 好麻吉農場:田的成長進度條、按鈕列 */
+.farm .fbar{height:12px;border-radius:999px;background:#EFE6D2;overflow:hidden;margin:6px 0 10px}
+.farm .fbar i{display:block;height:100%;background:linear-gradient(90deg,#8CC63F,#3F8F4E);border-radius:999px}
+.farm .fbtns{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
+.farm .eatgo{font-size:14px;min-height:40px;padding:8px 16px;background:#3F8F4E}
+.farm .eatgo:hover{background:#2F7A34}
+.farm .eatgo:disabled{background:#C9C9C9;cursor:default}
+.farm .eatgo.ghost{background:#fff;color:#8A5A32;border:1.5px solid #C9A06A}
+.farm h2{margin:0 0 6px}
+.store .snote{font-weight:600;color:#8A3A2A}
 .shop .shopit{border:1.5px solid transparent;cursor:pointer;font:inherit;color:var(--ink)}
 .shop .shopit:hover{border-color:#E46F8E;background:#FFF0F4}
 .shop .shopit.poor{opacity:.5}
