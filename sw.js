@@ -1,10 +1,10 @@
 /* 麻醉誘島 service worker(PWA:加到主畫面、沒網路也能開)
    - 網站自己的檔案:有網路時一律先抓最新版(network-first),所以更新上傳後大家馬上看得到;
      沒網路或網路很慢(超過 4 秒)才用手機裡存的那份。
-   - three.js(網址裡有固定版本號)與字型:先用存好的(cache-first),第二次打開快很多。
+   - three.js、Firebase 程式(網址裡有固定版本號)與字型:先用存好的(cache-first),第二次打開快很多。
    - 安裝時讀 index.html,把裡面所有 <script src> 與 <link href> 的檔案先存起來;新增資料檔不用改這裡。
    改了這個檔案的快取策略時,把 VER 加 1,舊的快取會被清掉。 */
-const VER = 1;
+const VER = 2;
 const SITE = "island-site-v" + VER, LIB = "island-lib-v" + VER;
 const CORE = ["./", "index.html", "style.css", "manifest.webmanifest", "img/icon-192.png", "img/icon-512.png", "img/qrcode.svg"];
 
@@ -29,7 +29,7 @@ self.addEventListener("activate", e => {
   })());
 });
 
-const LIB_HOST = /^https:\/\/(cdn\.jsdelivr\.net|unpkg\.com|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
+const LIB_HOST = /^https:\/\/(cdn\.jsdelivr\.net|unpkg\.com|fonts\.googleapis\.com|fonts\.gstatic\.com|www\.gstatic\.com\/firebasejs)\//;
 
 self.addEventListener("fetch", e => {
   const req = e.request; if (req.method !== "GET") return;
