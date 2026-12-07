@@ -15,6 +15,8 @@ data/cards.js       收集冊圖鑑卡（藥物、血品、管路、設備的重
 js/assemble.js      把各街區檔組回 ISLAND_DATA = {sys, topics, links, alias}
 js/icons.js         各街區的原創 SVG 醫學插圖
 js/overview.js      麻醉對各器官系統影響的總覽表（OVERVIEW）
+js/cloud.js         雲端帳號（帳號＋密碼登入、換裝置接續紀錄；Firebase）。要在 island.js 之前載入
+firestore.rules     Firestore 安全規則（貼到 Firebase 主控台；每個人只能讀寫自己的紀錄）
 img/qrcode.svg      網站網址的 QR code（說明視窗用）
 img/icon*.png、icon.svg、apple-touch-icon.png  PWA 圖示（原創）
 manifest.webmanifest PWA 設定（加到主畫面）
@@ -60,5 +62,6 @@ tools/collision-check.js  自動檢查穿模（不會被網站載入；改到會
 - 一律用一般的 `<script src>` 載入，不用 fetch 或 `type="module"` 的外部檔，這樣直接雙擊 `index.html` 也能開。
 - 改完要開預覽確認：3D 島能載入、console 沒有錯誤、改到的書能正常打開。
 - 學習進度存在瀏覽器的 localStorage：`island-coins`（答對題目，每題 10 金幣）、`island-bonus`（下班活動額度刻意給少：埋藏金幣與浮潛金幣每枚 0.05、撿垃圾每次 0.1、垃圾被海鷗或海龜吃掉扣 0.1；模擬手術室用了收集冊 bonus 每樣 1）、`island-spent`（花掉的金幣總數：解鎖技能、小攤販、請主治醫師；目前金幣＝答題＋零錢－花掉）、`island-skills`（已解鎖的技能 id 陣列）、`island-bag`（收集冊：key 是物品名稱、value 是數量；物品清單在 `island.js` 的 `COLLECT`，藥物、管路、血品、手術室夥伴之後要給模擬手術室使用）。入口畫面填的小麻名字與身份存在 `island-name`、`island-role`（"SNA" 或 "CRNA"），會顯示在小麻的名牌上。`island-look` 是裝扮（手術帽顏色 cap、手術衣顏色 scrub、飾品 acc 陣列、臉上刺青 tat；選項在 `island.js` 的 `LOOK_CAPS`／`LOOK_SCRUBS`／`LOOK_ACC`／`LOOK_TAT`），`island-deco` 是島嶼佈置（`[種類, x, z, 角度]` 陣列；物品在 `DECO_ITEMS`，3D 模型在 world 裡的 `decoBuild`）。在模擬手術室（含恢復室）裡不跳金幣、撿垃圾之類的通知。連線時朋友的畫面預設跟著邀請者的視角（可切成自由視角），也看得到邀請者的佈置與裝扮；朋友隨時能離開，不影響邀請者。測試時不要清掉使用者的這些紀錄。
+- **雲端帳號**（`js/cloud.js`）：學員用帳號＋密碼登入（帳號轉成 `<帳號>@anesthesia-island.app` 交給 Firebase Authentication，不寄信），紀錄存在 Firestore 的 `users/<uid>`（`{v 版本號, at, data}`）。`cloud.js` 攔截 `localStorage.setItem`，`KEYS` 清單裡的紀錄一改就在 8 秒後上傳；打開網站時帳號版本號和這台不同就載入帳號的（這台也有沒上傳的改動時讓使用者選要用哪一份）；登出會清掉這台的紀錄。**新增要跟著帳號走的 localStorage 紀錄時，要把 key 加進 `cloud.js` 的 `KEYS`**；裝置自己的設定（選單、音樂、天氣、測試模式）不要加。裝置本機的狀態存在 `island-cloud`、`island-cloud-dirty`（不同步）。`CLOUD_CFG` 是 null 時整個功能不出現。忘記密碼無法自己重設，由 Megan 在 Firebase 主控台刪除帳號後重新註冊。
 - **測試模式（全部技能先解鎖）只給 Megan 用。** 一般訪客看不到、也開不了。Megan 打開專屬網址 `/anesthesia-island/<金鑰>`（由根目錄的 `404.html` 處理）或 `?dev=<金鑰>` 開一次，該瀏覽器會記住（localStorage `island-dev`）；`?dev=off` 關閉。程式裡只存金鑰的 SHA-256（`island.js` 與 `404.html` 的 `DEV_HASH`，兩邊要一致），金鑰本身不可寫進儲存庫。
 - 網站放在 GitHub：儲存庫 megan9659186/anesthesia-island（main 分支根目錄），網址 https://megan9659186.github.io/anesthesia-island/ 。根目錄一定要有 `.nojekyll`，否則 `data/_index.js` 不會被發布、整座島載不出來。本機資料夾不是 git 儲存庫，目前是用 GitHub 網頁上傳檔案。
