@@ -12,7 +12,7 @@ const ISLAND_DEF=[{k:1,name:"評估給藥島",short:"評估・給藥",ic:"💉",
   {k:5,name:"專科照護島",short:"專科照護",ic:"🤰",sids:["ob","age","endoc"]},
   {k:6,name:"重症安全島",short:"重症安全",ic:"🚑",sids:["fluid","icu","safety"]},
   {k:7,name:"專科手術島",short:"專科手術",ic:"🦴",sids:["cts","thor","nsx","ortho","plast","gsx","uro","eye","ent","trauma","amb"]},
-  {k:8,name:"好麻吉超商島",short:"好麻吉超商",ic:"🏪",sids:[],store:true}];   // 超大豪華便利商店:收集冊裡的醫療用品、零食飲料、關東煮、茶葉蛋、酒、現煮咖啡都在這裡買;門前有戶外座位
+  {k:8,name:"好麻吉超市島",short:"好麻吉超市",ic:"🏪",sids:[],store:true}];   // 超大豪華便利商店:收集冊裡的醫療用品、零食飲料、關東煮、茶葉蛋、酒、現煮咖啡都在這裡買;門前有戶外座位
 const byId = Object.fromEntries(T.map(t=>[t.id,t]));
 const sysById = Object.fromEntries(SYS.map(s=>[s.id,s]));
 const $ = id => document.getElementById(id);
@@ -106,21 +106,21 @@ function openCollection(){ const tot=Object.keys(COL_BY).length, got=Object.keys
   const extra=Object.keys(BAGD).filter(k=>!COL_BY[k]&&BAGD[k]);
   const grid=(items)=>`<div class="colgrid">${items.map(n=>{ const it=COL_BY[n]||{n,ic:"🎁",r:1}, c=BAGD[n]||0; const cd=c&&cardOf(n); return `<div class="colit${c?"":" no"}${cd?" hascard":""} r${it.r}"${cd?` data-card="${esc(n)}" role="button" tabindex="0" title="點開圖鑑卡"`:""}><span class="ic">${c?it.ic:"❔"}</span><b>${c?it.n:"???"}</b><small>${c?"× "+c:["","常見","少見","稀有"][it.r]}</small>${c&&COL_USE[n]?`<button type="button" class="coluse" data-use="${esc(n)}">🖐️ 拿出來</button>`:""}</div>`; }).join("")}</div>`;
   m.innerHTML=`<div class="box" role="dialog" aria-modal="true" aria-label="收集冊"><button class="x" type="button" aria-label="關閉">✕</button><h2>📒 收集冊</h2>
-    <p class="meta">已收集 ${got}/${tot} 種。撿貝殼、搖樹叢、釣魚、浮潛、打開漂流瓶、在好麻吉超商買都可能拿到;藥物、管路、血品與手術室夥伴會在模擬手術室派上用場,設備可以按「🖐️ 拿出來」直接使用。點一下已經拿到的醫療用品,可以翻開它的📖圖鑑卡。</p>
+    <p class="meta">已收集 ${got}/${tot} 種。撿貝殼、搖樹叢、釣魚、浮潛、打開漂流瓶、在好麻吉超市買都可能拿到;藥物、管路、血品與手術室夥伴會在模擬手術室派上用場,設備可以按「🖐️ 拿出來」直接使用。點一下已經拿到的醫療用品,可以翻開它的📖圖鑑卡。</p>
     ${COLLECT.map(g=>{ const n=g.items.filter(([k])=>BAGD[k]).length; return `<h3 class="colh">${g.c} <small>${n}/${g.items.length}</small></h3>${grid(g.items.map(([k])=>k))}`; }).join("")}
     ${extra.length?`<h3 class="colh">其他</h3>${grid(extra)}`:""}</div>`;
   const close=()=>m.remove(); m.onclick=e=>{ if(e.target===m) close(); }; m.querySelector(".x").onclick=close;
   m.querySelectorAll("[data-use]").forEach(b=>b.onclick=(e)=>{ e.stopPropagation(); const w=window.__world; if(!w||!w.takeOut) return; close(); w.takeOut(b.dataset.use); });
   m.querySelectorAll("[data-card]").forEach(b=>{ b.onclick=()=>openCard(b.dataset.card); b.onkeydown=(e)=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); openCard(b.dataset.card); } }; });
   document.body.appendChild(m); }
-/* ---------- 好麻吉超商(好麻吉超商島上的超大豪華便利商店) ----------
+/* ---------- 好麻吉超市(好麻吉超市島上的超大豪華便利商店) ----------
    原本市集島小攤販賣的東西(收集冊裡所有醫療用品)都收進「🏥 醫療用品專區」,價格依稀有度,刻意訂得便宜(一題答對 10 金幣):常見 2、少見 4、稀有 8,買到的直接放進收集冊(island-bag)。
    另外賣糖果餅乾、汽水飲料、關東煮、茶葉蛋・熱食、酒精飲料、現煮咖啡:買了先放在手上的托盤(TRAY,不存檔),到門前的戶外座位坐下來就會一樣一樣吃掉。 */
 const SHOP_PRICE={1:2,2:4,3:8};
-const STORE_NAME="好麻吉超商";
+const STORE_NAME="好麻吉超市 MaMarket";
 // [名稱, 圖示, 價格, 3D 造型, 顏色]
 const STORE_MENU=[
-  {id:"snack",t:"🍬 糖果餅乾",items:[["洋芋片","🥔",1,"bag",0xF2C94C],["巧克力","🍫",1,"bar",0x6B3E26],["牛奶糖","🍬",1,"candy",0xF5E6C8],["小熊軟糖","🐻",1,"candy",0xFF6FA8],["夾心餅乾","🍪",1,"cookie",0xC98A43],["蛋捲","🥐",1,"bag",0xE8B04A],["海苔脆片","🌿",1,"bag",0x3E6B3A],["棒棒糖","🍭",1,"pop",0xFF8AC8],["布丁","🍮",1,"pudding",0xF2C14E],["霜淇淋","🍦",2,"cone",0xFFF4E0]]},
+  {id:"snack",t:"🍬 糖果餅乾",items:[["洋芋片","🥔",1,"bag",0xF2C94C],["巧克力","🍫",1,"bar",0x6B3E26],["牛奶糖","🍬",1,"candy",0xF5E6C8],["小熊軟糖","🐻",1,"candy",0xFF6FA8],["夾心餅乾","🍪",1,"cookie",0xC98A43],["蛋捲","🥐",1,"bag",0xE8B04A],["海苔脆片","🌿",1,"bag",0x3E6B3A],["棒棒糖","🍭",1,"pop",0xFF8AC8],["布丁","🍮",1,"pudding",0xF2C14E],["霜淇淋","🍦",2,"cone",0xFFF4E0],["紅豆冰棒","🍡",1,"icebar",0x7A2E4A],["巧克力雪糕","🍫",2,"icebar",0x4A2A18],["芒果冰棒","🥭",1,"icebar",0xF2A62E]]},
   {id:"soda",t:"🥤 汽水飲料",items:[["可樂","🥤",1,"can",0xC8102E],["檸檬汽水","🍋",1,"can",0xB8E04A],["沙士","🫧",1,"can",0x6B2E1E],["橘子汽水","🍊",1,"can",0xFF8A1E],["葡萄汽水","🍇",1,"can",0x7B3FA0],["運動飲料","💧",1,"bottle",0x5AB4F0],["無糖綠茶","🍵",1,"bottle",0x7FB069],["鮮奶茶","🧋",1,"cup",0xD9B38C],["蘋果汁","🍎",1,"bottle",0xF2B33D],["礦泉水","💦",1,"bottle",0xCFEFFF]]},
   {id:"oden",t:"🍢 關東煮",note:"一樣一樣夾進紙碗,記得加湯!",items:[["白蘿蔔","🥢",1,"oden",0xF4EBD0],["黑輪","🍢",1,"oden",0xC9955B],["魚板","🍥",1,"oden",0xFFE3EA],["貢丸","🟤",1,"oden",0xB08A64],["米血糕","⬛",1,"oden",0x3A2A2A],["高麗菜捲","🥬",1,"oden",0x9BCB6B],["玉米","🌽",1,"oden",0xF5D547],["福袋","👝",1,"oden",0xE0B070],["竹輪","🍥",1,"oden",0xE8C08A],["蒟蒻","🟫",1,"oden",0x8C8C8C]]},
   {id:"egg",t:"🥚 茶葉蛋・熱食",note:"茶葉蛋在櫃檯旁的滷鍋裡,香味飄滿整間店",items:[["茶葉蛋","🥚",1,"egg",0x7A4A2A],["茶葉蛋 3 顆","🥚",2,"egg",0x7A4A2A],["烤地瓜","🍠",2,"potato",0x9B4A5A],["熱狗堡","🌭",2,"hotdog",0xD2783C],["肉包","🥟",1,"bun",0xFFF6E8],["御飯糰","🍙",2,"rice",0xFFFFFF]]},
@@ -158,7 +158,7 @@ window.__openStore=openStore;
 const COIN=new Set(); try{ JSON.parse(localStorage.getItem("island-coins")||"[]").forEach(k=>COIN.add(k)); }catch(e){}
 done.forEach(r=>COIN.add("q:"+r));
 let BONUS=0; try{ BONUS=parseFloat(localStorage.getItem("island-bonus")||"0")||0; }catch(e){}   // 零錢:埋藏金幣與浮潛金幣 +0.05、撿垃圾 +0.1、垃圾被海鷗或海龜吃掉 −0.1(下班活動的金幣額度比答題少很多)
-// 花掉的金幣(解鎖技能、好麻吉超商買東西、模擬手術室請主治醫師)記在 island-spent;解鎖的技能記在 island-skills
+// 花掉的金幣(解鎖技能、好麻吉超市買東西、模擬手術室請主治醫師)記在 island-spent;解鎖的技能記在 island-skills
 let SPENT=0; try{ SPENT=parseFloat(localStorage.getItem("island-spent")||"0")||0; }catch(e){}
 const UNLOCK=new Set(); try{ JSON.parse(localStorage.getItem("island-skills")||"[]").forEach(k=>UNLOCK.add(k)); }catch(e){}
 const coins=()=>Math.round((COIN.size*10+BONUS-SPENT)*100)/100;
@@ -230,7 +230,7 @@ function openAIQ(key){ const [sid,i]=key.split(":"), sy=sysById[sid], q=sy&&sy.a
   const close=()=>m.remove(); m.addEventListener("click",e=>{ if(e.target===m) close(); }); draw(); document.body.appendChild(m); }
 function renderSkills(){ const n=coins(); $("coinToggle").innerHTML=`<i class="gc" aria-hidden="true"></i> ${n}`; const next=SKILLS.find(k=>!hasSkill(k.id));
   const p=next?Math.max(0,Math.min(100,Math.round(n/next.cost*100))):100;
-  $("skillbar").innerHTML=`<div class="sk-head"><b><i class="gc" aria-hidden="true"></i> ${n} 金幣</b><div class="sk-bar"><i style="width:${p}%"></i></div><small>${!next?"全部技能都解鎖了!":n>=next.cost?`可以解鎖 ${next.ic} ${next.name} 了(花 ${next.cost} 金幣)`:`再 ${Math.round((next.cost-n)*100)/100} 金幣可以解鎖 ${next.ic} ${next.name}`}<br>書裡的歷屆考古題和 AI 猜題,每答對一題 +10 金幣(每題只算一次)。解鎖技能、在好麻吉超商買東西會花掉金幣。</small></div>`+
+  $("skillbar").innerHTML=`<div class="sk-head"><b><i class="gc" aria-hidden="true"></i> ${n} 金幣</b><div class="sk-bar"><i style="width:${p}%"></i></div><small>${!next?"全部技能都解鎖了!":n>=next.cost?`可以解鎖 ${next.ic} ${next.name} 了(花 ${next.cost} 金幣)`:`再 ${Math.round((next.cost-n)*100)/100} 金幣可以解鎖 ${next.ic} ${next.name}`}<br>書裡的歷屆考古題和 AI 猜題,每答對一題 +10 金幣(每題只算一次)。解鎖技能、在好麻吉超市買東西會花掉金幣。</small></div>`+
     (DEV?`<label class="sk-test"><input type="checkbox" id="testMode"${TESTMODE?" checked":""}> 🧪 測試模式(全部技能先解鎖,只有管理者看得到)</label>`:"")+
     SKILLS.map(k=>{ const ok=hasSkill(k.id), can=!ok&&n>=k.cost; return `<button type="button" class="sk${ok?"":" lock"}${can?" can":""}" data-sk="${k.id}"${ok||can?"":" aria-disabled=\"true\""}><span class="ic">${ok?k.ic:can?"🔓":"🔒"}</span><span><b>${k.name}</b><small>${k.desc}</small></span><span class="tag">${ok?"使用":can?`解鎖 ${k.cost} <i class="gc" aria-hidden="true"></i>`:`${k.cost} <i class="gc" aria-hidden="true"></i>`}</span></button>`; }).join(""); }
 renderSkills(); window.__coins=coins;
@@ -513,7 +513,7 @@ const DAILY_POOL={
   SNA:[{id:"qG",k:"qG",n:3,t:"答對 3 題通論(G)考古題",ic:"📘"},{id:"q5",k:"q",n:5,t:"答對 5 題考古題(通論或進階都算)",ic:"📝"}],
   CRNA:[{id:"qA",k:"qA",n:3,t:"答對 3 題進階(A)考古題",ic:"📕"},{id:"or2",k:"or",n:2,t:"在模擬手術室救回 2 位病人",ic:"🏥"}],
   ALL:[{id:"read",k:"read",n:2,t:"打開 2 本書讀一讀",ic:"📖"},{id:"ai",k:"ai",n:3,t:"答對 3 題 AI 猜題",ic:"🤖"},{id:"col",k:"col",n:3,t:"收集冊拿到 3 樣東西(釣魚、撿貝殼、浮潛、買東西都算)",ic:"📒"},
-    {id:"trash",k:"trash",n:3,t:"撿 3 次垃圾,讓島保持乾淨",ic:"🗑️"},{id:"shop",k:"shop",n:1,t:"去好麻吉超商買一樣東西",ic:"🏪"},{id:"cafe",k:"cafe",n:1,t:"在好麻吉超商的戶外座位吃點東西、喝杯咖啡",ic:"☕"},{id:"turtle",k:"turtle",n:1,t:"摸摸海龜",ic:"🐢"},
+    {id:"trash",k:"trash",n:3,t:"撿 3 次垃圾,讓島保持乾淨",ic:"🗑️"},{id:"shop",k:"shop",n:1,t:"去好麻吉超市買一樣東西",ic:"🏪"},{id:"cafe",k:"cafe",n:1,t:"在好麻吉超市的戶外座位吃點東西、喝杯咖啡",ic:"☕"},{id:"turtle",k:"turtle",n:1,t:"摸摸海龜",ic:"🐢"},
     {id:"or1",k:"or",n:1,t:"在模擬手術室把一位病人救回來",ic:"🏥"},{id:"pet",k:"pet",n:2,t:"讓寵物幫你撿 2 次東西",ic:"🐾"},{id:"wrong",k:"wrong",n:2,t:"錯題本裡答對 2 題",ic:"📕",need:()=>Object.keys(WRONG).length>=2}]};
 const DAILY_REWARD=2, DAILY_ALL=3;
 const todayKey=()=>{ const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
@@ -2706,7 +2706,7 @@ async function buildWorld(){
   }
   const LIFE=buildLife();
   const STAR_GLOW=tex(64,64,(c,w,h)=>{ const g2=c.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2); g2.addColorStop(0,"rgba(255,255,255,1)"); g2.addColorStop(.3,"rgba(255,255,255,.55)"); g2.addColorStop(1,"rgba(255,255,255,0)"); c.fillStyle=g2; c.fillRect(0,0,w,h); });
-  /* ================= 好麻吉超商島:超大豪華便利商店 + 門前戶外座位 =================
+  /* ================= 好麻吉超市島:超大豪華便利商店 + 門前戶外座位 =================
      十二邊形的玻璃旗艦店(屋頂中間是天窗,從上面看得到店裡):冷藏櫃(飲料、酒類)、零食架、中島貨架、結帳櫃檯(店員、關東煮、茶葉蛋)、
      兩台全自動咖啡機、醫療用品專區、冰淇淋櫃、ATM;門口是自動門(小麻走近就打開)、紅地毯、盆栽與分類垃圾桶。
      整棟店是一個圓形障礙物(半徑 SR),島的 ring 設在外面一點,小麻沿著店外繞;門前半圈木平台上擺遮陽傘桌椅,點桌子就坐下來吃托盤上的東西。 */
@@ -2724,7 +2724,7 @@ async function buildWorld(){
     const logo=(w,h,sub)=>tex(w,h,(c,W,Hh)=>{ c.fillStyle="#1F2A44"; c.fillRect(0,0,W,Hh); c.strokeStyle="#D9A84E"; c.lineWidth=Hh*.05; c.strokeRect(c.lineWidth,c.lineWidth,W-c.lineWidth*2,Hh-c.lineWidth*2);
       const r=Hh*.32, cx=Hh*.55, cy=Hh/2; c.fillStyle="#F26B5B"; c.beginPath(); c.arc(cx,cy,r,0,Math.PI*2); c.fill(); c.strokeStyle="#FFE7A8"; c.lineWidth=r*.12; c.stroke();
       c.fillStyle="#FFF6E0"; c.beginPath(); c.arc(cx-r*.35,cy-r*.15,r*.11,0,Math.PI*2); c.arc(cx+r*.35,cy-r*.15,r*.11,0,Math.PI*2); c.fill(); c.lineWidth=r*.12; c.strokeStyle="#FFF6E0"; c.beginPath(); c.arc(cx,cy+r*.05,r*.45,.15*Math.PI,.85*Math.PI); c.stroke();
-      c.textAlign="left"; c.textBaseline="middle"; c.fillStyle="#FFE7A8"; c.font=font(700,Hh*(sub?.42:.55)); c.fillText("好麻吉",cx+r+Hh*.18,sub?Hh*.38:Hh*.53);
+      c.textAlign="left"; c.textBaseline="middle"; c.fillStyle="#FFE7A8"; c.font=font(700,Hh*(sub?.42:.55)); c.fillText("好麻吉超市",cx+r+Hh*.18,sub?Hh*.38:Hh*.53);
       if(sub){ c.fillStyle="#FFFFFF"; c.font=font(700,Hh*.17); c.fillText(sub,cx+r+Hh*.2,Hh*.76); } });
     // ① 地基(大理石)與金色收邊
     { const b=new THREE.Mesh(new THREE.CylinderGeometry(RB+.45,RB+.65,FL,12),M(0xEDE6DA,{roughness:.35})); b.rotation.y=Math.PI/12; b.position.y=FL/2; g.add(b);
@@ -2751,45 +2751,108 @@ async function buildWorld(){
     { const sh=new THREE.Shape(); for(let k=0;k<12;k++){ const t=Math.PI/12+k*Math.PI/6, R=RB+.9; k?sh.lineTo(Math.cos(t)*R,Math.sin(t)*R):sh.moveTo(Math.cos(t)*R,Math.sin(t)*R); } sh.closePath();
       const hole=new THREE.Path(); hole.absarc(0,0,RB-1.7,0,Math.PI*2,true); sh.holes.push(hole);
       const roof=new THREE.Mesh(new THREE.ExtrudeGeometry(sh,{depth:.5,bevelEnabled:false,curveSegments:48}),[navy,gold]); roof.rotation.x=-Math.PI/2; roof.position.y=FL+H; g.add(roof);
-      const bandT=tex(1024,64,(c,w,h)=>{ c.fillStyle="#1F2A44"; c.fillRect(0,0,w,h); c.fillStyle="#D9A84E"; c.fillRect(0,0,w,5); c.fillRect(0,h-5,w,5); c.fillStyle="#FFE7A8"; c.font=font(700,34); c.textBaseline="middle"; c.textAlign="center"; c.fillText("好麻吉 HAOMAJI MART ✦ 24H ✦ 好麻吉 HAOMAJI MART ✦ 24H ✦",w/2,h/2+2); });
+      const bandT=tex(1024,64,(c,w,h)=>{ c.fillStyle="#1F2A44"; c.fillRect(0,0,w,h); c.fillStyle="#D9A84E"; c.fillRect(0,0,w,5); c.fillRect(0,h-5,w,5); c.fillStyle="#FFE7A8"; c.font=font(700,34); c.textBaseline="middle"; c.textAlign="center"; c.fillText("好麻吉超市 MaMarket ✦ 24H ✦ 好麻吉超市 MaMarket ✦ 24H ✦",w/2,h/2+2); });
       bandT.wrapS=THREE.RepeatWrapping; bandT.repeat.set(3,1);
       const band=new THREE.Mesh(new THREE.CylinderGeometry(RB+.93,RB+.93,.5,12,1,true),lit(bandT,.4,1.3)); band.rotation.y=Math.PI/12; band.position.y=FL+H+.25; g.add(band);
       const sky=new THREE.Mesh(new THREE.CircleGeometry(RB-1.7,48),new THREE.MeshPhysicalMaterial({color:0xE6F6FF,transparent:true,opacity:.1,roughness:.05,side:THREE.DoubleSide,depthWrite:false})); sky.rotation.x=-Math.PI/2; sky.position.y=FL+H+.45; g.add(sky);
       for(const r of [0,Math.PI/2]){ const bm=new THREE.Mesh(new THREE.BoxGeometry(2*(RB-1.6),.14,.14),gold); bm.position.y=FL+H+.45; bm.rotation.y=r; g.add(bm); }
       const rim=new THREE.Mesh(new THREE.TorusGeometry(RB-1.7,.09,8,48),gold); rim.rotation.x=Math.PI/2; rim.position.y=FL+H+.5; g.add(rim); }
-    // ⑤ 屋頂上的大招牌
-    { const sg=new THREE.Group(); sg.position.set(0,FL+H+.5,RB-.5); g.add(sg); const lg=lit(logo(1024,272,"HAOMAJI MART · 24H"),.55,1.4);
-      const bd=new THREE.Mesh(new THREE.BoxGeometry(6.6,1.75,.3),[navy,navy,navy,navy,lg,lg]); bd.position.y=1.55; sg.add(bd);
-      const fr=new THREE.Mesh(new THREE.BoxGeometry(6.8,.12,.34),gold); fr.position.y=2.48; sg.add(fr); const fr2=fr.clone(); fr2.position.y=.62; sg.add(fr2);
-      for(const x of [-2.4,2.4]){ const p=new THREE.Mesh(new THREE.CylinderGeometry(.09,.09,.7,8),gold); p.position.set(x,.35,0); sg.add(p); }
-      const star=new THREE.Mesh(new THREE.OctahedronGeometry(.32,0),M(0xFFD86B,{metalness:.6,roughness:.25,emissive:0xFFC23D,emissiveIntensity:.4})); star.position.y=2.95; sg.add(star); door.star=star; }
-    // ⑥ 店裡:冷藏櫃(三面)、零食牆、結帳櫃檯、咖啡吧、醫療用品專區、冰淇淋櫃、雜誌架、ATM、中島貨架
-    const shelfTex=(title,kind)=>tex(512,512,(c,w,h)=>{ c.fillStyle=kind==="fridge"?"#E9F4FA":"#FAF6EE"; c.fillRect(0,0,w,h); c.fillStyle="#1F2A44"; c.fillRect(0,0,w,70); c.fillStyle="#FFE7A8"; c.font=font(700,40); c.textAlign="center"; c.textBaseline="middle"; c.fillText(title,w/2,37);
-      let s=title.length*977; const r=()=>{ s=(s*16807)%2147483647; return s/2147483647; }; const pal={fridge:["#C8102E","#5AB4F0","#7FB069","#FF8A1E","#F2C94C","#FFFFFF","#7B3FA0"],alc:["#E8B923","#2B1B12","#7A1F2B","#F29BB8","#DDEB7A","#C98A2E","#EAD98B"],milk:["#FFFFFF","#C8A27A","#8FC6F0","#F7B6C8","#3B2416"],snack:["#F2C94C","#E2463F","#4FA3E0","#5DAE8B","#FF8AC8","#9B7FD1","#F28A3D"],med:["#FFFFFF","#E8F4FF","#C8102E","#5AB4F0","#F2C94C"]}[kind]||["#999"];
-      for(let row=0;row<4;row++){ const y0=80+row*108; c.fillStyle=kind==="fridge"||kind==="alc"||kind==="milk"?"#C9D6DE":"#D8C7A8"; c.fillRect(0,y0+96,w,8);
-        for(let x=10;x<w-20;){ const col=pal[Math.floor(r()*pal.length)], bw=kind==="snack"?40+r()*24:22+r()*12, bh=kind==="snack"?60+r()*30:56+r()*36; c.fillStyle=col;
-          if(kind==="snack"){ c.fillRect(x,y0+96-bh,bw,bh); c.fillStyle="rgba(255,255,255,.6)"; c.fillRect(x+6,y0+96-bh*.7,bw-12,10); }
-          else if(kind==="med"){ const t=Math.floor(r()*3); if(t===0){ c.fillStyle="#F4FBFF"; c.fillRect(x,y0+40,34,54); c.strokeStyle="#8FB8D8"; c.lineWidth=2; c.strokeRect(x,y0+40,34,54); c.fillStyle=col==="#FFFFFF"?"#5AB4F0":col; c.fillRect(x+6,y0+56,22,10); } else if(t===1){ c.fillStyle="#FFFFFF"; c.fillRect(x,y0+70,48,10); c.fillStyle="#5AB4F0"; c.fillRect(x+48,y0+72,14,6); } else { c.fillStyle="#E8F4FF"; c.fillRect(x+4,y0+56,18,38); c.fillStyle=col; c.fillRect(x+4,y0+50,18,8); } x+=bw+26; continue; }
-          else { c.fillRect(x,y0+96-bh,bw,bh); c.fillRect(x+bw*.3,y0+96-bh-12,bw*.4,14); c.fillStyle="rgba(255,255,255,.55)"; c.fillRect(x+2,y0+96-bh*.6,bw-4,8); }
-          x+=bw+6; } }
-      if(kind==="fridge"||kind==="alc"||kind==="milk"){ c.strokeStyle="#B8C4CC"; c.lineWidth=8; for(let k=1;k<3;k++){ c.beginPath(); c.moveTo(k*w/3,70); c.lineTo(k*w/3,h); c.stroke(); } } });
-    const unit=(phi,w,h,d,title,kind,gap=.15)=>{ const t=shelfTex(title,kind), body=kind==="fridge"||kind==="alc"||kind==="milk"?M(0xE8EAEE,{roughness:.4}):M(0xFAF6EE,{roughness:.6}); const face=kind==="snack"?new THREE.MeshStandardMaterial({map:t,roughness:.7}):lit(t,.25,.6);
-      return place(new THREE.Mesh(new THREE.BoxGeometry(w,h,d),[body,body,gold,body,face,body]),phi,AP-d/2-gap,FL+h/2); };
-    unit(5*Math.PI/6,FW-.3,3.3,1.0,"冷藏飲料・汽水","fridge"); unit(Math.PI,FW-.3,3.3,1.0,"🔞 酒類 BEER・WINE","alc"); unit(7*Math.PI/6,FW-.3,3.3,1.0,"牛奶・茶飲・咖啡","milk");
-    unit(2*Math.PI/3,FW-.3,2.8,.8,"零食・糖果","snack"); unit(4*Math.PI/3,FW-.3,2.8,.8,"餅乾・泡麵","snack");
-    const med=unit(3*Math.PI/2,FW-.3,2.8,.8,"🏥 醫療用品專區","med");
-    { const cr=new THREE.Group(); const red=new THREE.MeshStandardMaterial({color:0xE2463F,emissive:0xE2463F,emissiveIntensity:.4}); glow.push([red,.4,1.2]); for(const [w,h] of [[.9,.3],[.3,.9]]){ const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,.08),red); cr.add(b); } cr.position.set(0,1.95,0); med.add(cr); cr.position.z=.45; }
-    // 中島貨架
-    for(const sx of [-1,1]){ const t=shelfTex(sx<0?"泡麵・零食":"糖果・餅乾","snack"); const fm=new THREE.MeshStandardMaterial({map:t,roughness:.7}), bm=M(0xFAF6EE,{roughness:.6});
-      const gnd=new THREE.Mesh(new THREE.BoxGeometry(1.0,1.8,3.4),[fm,fm,gold,bm,bm,bm]); gnd.position.set(sx*1.75,FL+.9,-1.3); g.add(gnd); }
-    // 冰淇淋櫃(上面是玻璃,看得到一盒盒冰淇淋)
+    // ⑥ 店裡的透明櫃:每一格都畫出那一樣商品的真實樣子(js/products.js),下面有價格牌;玻璃門 + 層板 + 櫃內燈
+    const PR_OF=n=>STORE_ITEM[n]?STORE_ITEM[n].pr:COL_BY[n]?SHOP_PRICE[COL_BY[n].r]:0;
+    const tag=(c,n,x,y,w,h)=>{ const P=window.PRODUCTS; c.fillStyle="#FFE14D"; P.rr(c,x,y,w,h,h*.18); c.fill(); c.strokeStyle="#C9962F"; c.lineWidth=1.5; c.stroke();
+      const pr=PR_OF(n), short=n.replace(/^Endo /,"ETT ").replace("雙腔管 ",""); P.txt(c,short,x+w*.5,y+h*.32,w*.92,h*.36,"#3A2A00",800);
+      c.fillStyle="#E2A12E"; c.beginPath(); c.arc(x+w*.38,y+h*.72,h*.15,0,Math.PI*2); c.fill(); P.txt(c,String(pr),x+w*.56,y+h*.73,w*.3,h*.34,"#C8102E",900); };
+    const SIGN=(t,bg="#1F2A44",fg="#FFE7A8")=>lit(tex(512,72,(c,w,h)=>{ c.fillStyle=bg; c.fillRect(0,0,w,h); c.fillStyle="#D9A84E"; c.fillRect(0,h-5,w,5); window.PRODUCTS?window.PRODUCTS.txt(c,t,w/2,h/2+1,w-24,40,fg,700):(c.fillStyle=fg,c.font=font(700,40),c.textAlign="center",c.textBaseline="middle",c.fillText(t,w/2,h/2)); }),.45,1.1);
+    const bulbM=new THREE.MeshStandardMaterial({color:0xFFF3D6,emissive:0xFFD98A,emissiveIntensity:.6}); glow.push([bulbM,.6,2.2]);
+    const frameM=M(0xDDE2E8,{metalness:.6,roughness:.3});
+    // 立體商品:先把商品畫進一張圖集(每格一樣),再沿著它的輪廓做成 3D 模型 — 瓶罐、安瓿、小瓶是圓的(旋轉體),
+    // 盒子、包裝、設備是方的,零食袋、血袋是鼓鼓的;正面貼上商品圖,所以從櫃子外面看得到實物的樣子與標籤
+    const SHAPE={can:[1,2],bottle:[1,2],amp:[1,2],vial:[1,2],bag:[.3,3],pack:[.12,8],box:[.55,9],chips:[.4,2.6],card:[.07,10],device:[.75,10],food:[.85,2.2]};
+    function stocker(names){ const U=[...new Set(names)], CP=160, nc=Math.ceil(Math.sqrt(U.length)), AW=nc*CP, info={};
+      const T=tex(AW,AW,(c)=>{ U.forEach((nm,i)=>{ const ox=(i%nc)*CP, oy=Math.floor(i/nc)*CP; window.PRODUCTS&&window.PRODUCTS.draw(c,nm,ox+4,oy+4,CP-8,CP-8,{noLabel:true});
+          const im=c.getImageData(ox,oy,CP,CP), D=im.data, A=(x,y)=>D[(y*CP+x)*4+3], rows=[];
+          for(let y=0;y<CP;y++){ let l=-1,r=-1; for(let x=0;x<CP;x++) if(A(x,y)>40){ if(l<0) l=x; r=x; } rows.push(l<0?null:[l,r]); }
+          let b=CP-1; while(b>0&&!rows[b]) b--; let t=b, gap=0; for(let y=b;y>=0;y--){ if(rows[y]){ t=y; gap=0; } else if(++gap>3) break; }
+          // 透明的地方填上最近的顏色,貼圖邊緣才不會有黑邊
+          for(let y=0;y<CP;y++){ const rw=rows[y]||rows[Math.min(b,Math.max(t,y))]; if(!rw) continue; const [l,r]=rw;
+            for(let x=0;x<CP;x++){ const sx=x<l?l:x>r?r:x, k=(y*CP+x)*4, s=(y*CP+sx)*4; if(D[k+3]<200){ const a=D[k+3]/255; if(x<l||x>r||a<.05){ D[k]=D[s]; D[k+1]=D[s+1]; D[k+2]=D[s+2]; } } D[k+3]=255; } }
+          c.putImageData(im,ox,oy);
+          const N=Math.max(2,Math.min(22,b-t)), prof=[]; let last=rows[b];
+          for(let j=0;j<=N;j++){ const y=Math.round(b-(b-t)*j/N); const rw=rows[y]||last; last=rw; prof.push([y,rw[0],rw[1]+1]); }
+          let L=1e9,R=-1e9; prof.forEach(p=>{ L=Math.min(L,p[1]); R=Math.max(R,p[2]); }); info[nm]={ox,oy,prof,L,R,hp:b-t+1,sh:SHAPE[window.PRODUCTS?window.PRODUCTS.kind(nm):"box"]||[.5,4]}; }); });
+      const P=[],UV=[],I=[], SEG=14;
+      // 加一樣商品:底部中心在 (x,y,z),高度 h;寬度超過 maxW、深度超過 maxD 會縮小
+      function add(nm,x,y,z,h,maxW,maxD){ const f=info[nm]; if(!f) return 0; let s=h/f.hp; const wpx=f.R-f.L; if(wpx*s>maxW) s=maxW/wpx; const [dz,pw]=f.sh;
+        let hwMax=0; f.prof.forEach(p=>hwMax=Math.max(hwMax,(p[2]-p[1])/2)); const dk=Math.min(dz,maxD/(2*hwMax*s||1)), cxp=(f.L+f.R)/2, y0=f.prof[0][0], base=P.length/3;
+        const ex=2/pw;
+        f.prof.forEach(([py,l,r])=>{ const m=(l+r)/2, hw=(r-l)/2, v=1-(f.oy+py+.5)/AW;
+          for(let k=0;k<SEG;k++){ const a=k/SEG*Math.PI*2, ca=Math.cos(a), sa=Math.sin(a), qx=Math.sign(ca)*Math.pow(Math.abs(ca),ex), qz=Math.sign(sa)*Math.pow(Math.abs(sa),ex);
+            const px=m+hw*qx; P.push(x+(px-cxp)*s, y+(y0-py)*s, z+hw*dk*qz*s); UV.push((f.ox+Math.min(r,Math.max(l,px)))/AW, v); } });
+        const NR=f.prof.length; for(let j=0;j<NR-1;j++) for(let k=0;k<SEG;k++){ const a=base+j*SEG+k, b2=base+j*SEG+(k+1)%SEG, c2=a+SEG, d2=b2+SEG; I.push(a,c2,b2, b2,c2,d2); }
+        for(const [j,flip] of [[0,true],[NR-1,false]]){ const [py,l,r]=f.prof[j], ci=P.length/3; P.push(x+((l+r)/2-cxp)*s, y+(y0-py)*s, z); UV.push((f.ox+(l+r)/2)/AW,1-(f.oy+py+.5)/AW);
+          for(let k=0;k<SEG;k++){ const a=base+j*SEG+k, b2=base+j*SEG+(k+1)%SEG; flip?I.push(ci,a,b2):I.push(ci,b2,a); } }
+        return (f.R-f.L)*s; }
+      // 一整排:在 x0..x1 之間平均排開,正面朝 +z
+      function row(list,x0,x1,y,z,h,maxD){ const sw=(x1-x0)/list.length; list.forEach((nm,i)=>add(nm,x0+sw*(i+.5),y,z,h,sw*.88,maxD)); }
+      function mesh(){ const G=new THREE.BufferGeometry(); G.setAttribute("position",new THREE.Float32BufferAttribute(P,3)); G.setAttribute("uv",new THREE.Float32BufferAttribute(UV,2)); G.setIndex(I); G.computeVertexNormals();
+        const m=new THREE.MeshStandardMaterial({map:T,emissive:0xFFFFFF,emissiveMap:T,emissiveIntensity:.32,roughness:.35}); const me=new THREE.Mesh(G,m); me.castShadow=false; me.receiveShadow=false; return me; }
+      return {add,row,mesh}; }
+    const tagStrip=(names,wU,hU)=>new THREE.MeshBasicMaterial({map:tex(1024,Math.max(32,Math.round(1024*hU/wU)),(c,w,h)=>{ const sw=w/names.length; names.forEach((nm,i)=>tag(c,nm,i*sw+sw*.08,1,sw*.84,h-2)); }),transparent:true,alphaTest:.3});
+    // 櫃子:rows 由上到下,每一列是一串商品名;doors 幾片玻璃門;base 底座高度;inner 櫃內顏色
+    function cabinet(phi,o){ const G=new THREE.Group(); place(G,phi,o.at||(AP-o.d/2-.15),FL); const {w,h,d}=o, base=o.base||.3, top=o.top||.32, iw=w-.16, ih=h-base-top, n=o.rows.length, rh=ih/n;
+      const body=M(o.body||0xF4F6F8,{roughness:.4}), inner=new THREE.MeshBasicMaterial({color:o.inner||0xEAF6FF});
+      const box=(bw,bh,bd,x,y,z,m)=>{ const b=new THREE.Mesh(new THREE.BoxGeometry(bw,bh,bd),m); b.position.set(x,y,z); G.add(b); return b; };
+      box(w,h,.06,0,h/2,-d/2+.03,inner); box(.08,h,d,-w/2+.04,h/2,0,body); box(.08,h,d,w/2-.04,h/2,0,body); box(w,base,d,0,base/2,0,body); box(w,top,d,0,h-top/2,0,body);
+      const sg=new THREE.Mesh(new THREE.PlaneGeometry(w-.1,top-.06),SIGN(o.title,o.signBg,o.signFg)); sg.position.set(0,h-top/2,d/2+.006); G.add(sg);
+      const strip=new THREE.Mesh(new THREE.BoxGeometry(iw,.03,.05),bulbM); strip.position.set(0,h-top-.03,d/2-.1); G.add(strip);
+      const SK=stocker(o.rows.flat()), deep=d>=.8, ph=Math.min(rh*.8,o.maxH||9), zf=d/2-.12-(deep?.16:.2);
+      o.rows.forEach((names,r)=>{ const y0=base+(n-1-r)*rh;
+        box(iw,.035,d-.1,0,y0+.017,-.02,frameM);
+        SK.row(names,-iw/2+.04,iw/2-.04,y0+.035,zf,ph,deep?.3:.38);
+        if(deep) SK.row(names.slice(1).concat(names[0]),-iw/2+.04,iw/2-.04,y0+.035,zf-.34,ph,.3);
+        const tg=new THREE.Mesh(new THREE.PlaneGeometry(iw-.08,.075),tagStrip(names,iw-.08,.075)); tg.position.set(0,y0+.04,d/2-.05); G.add(tg); });
+      G.add(SK.mesh());
+      // 玻璃門(銀框 + 直把手)
+      const nd=o.doors||1, dw=iw/nd, dh=h-base-top;
+      for(let k=0;k<nd;k++){ const cx=-iw/2+dw*(k+.5); const gl=new THREE.Mesh(new THREE.PlaneGeometry(dw-.04,dh-.04),glass); gl.position.set(cx,base+dh/2,d/2+.01); G.add(gl);
+        for(const [fw,fh,fx,fy] of [[dw,.05,cx,base+.025],[dw,.05,cx,base+dh-.025],[.05,dh,cx-dw/2+.025,base+dh/2],[.05,dh,cx+dw/2-.025,base+dh/2]]) box(fw,fh,.05,fx,fy,d/2+.01,frameM);
+        if(!o.noHandle) box(.05,dh*.45,.06,cx+(k%2?-1:1)*(dw/2-.14),base+dh*.55,d/2+.06,frameM); }
+      shadowy(G); G.traverse(m=>{ if(m.isMesh&&m.material===glass) m.castShadow=false; }); return G; }
+    const rep=(a,n)=>Array.from({length:n},(_,i)=>a[i%a.length]);
+    const CANS=["可樂","檸檬汽水","沙士","橘子汽水","葡萄汽水"], TEA=["運動飲料","無糖綠茶","鮮奶茶","蘋果汁","礦泉水"], BEER=["生啤酒","黑啤酒","水蜜桃啤酒","檸檬沙瓦","葡萄柚沙瓦","威士忌嗨棒"];
+    const FW2=FW-.3, chunk=(a,k)=>{ const out=[]; for(let i=0;i<a.length;i+=k) out.push(a.slice(i,i+k)); return out; };
+    const medOf=(...cats)=>COLLECT.filter(g=>cats.includes(g.c)).flatMap(g=>g.items.map(([n])=>n));
+    // 後面三座冷藏櫃:汽水、酒類、茶飲果汁與鮮食
+    cabinet(5*Math.PI/6,{w:FW2,h:3.5,d:.95,doors:3,title:"🥤 冷藏汽水",rows:[rep(CANS,7),rep(CANS.slice(2).concat(CANS),7),rep(CANS.slice(1).concat(CANS),7),rep(CANS.slice(3).concat(CANS),7)]});
+    cabinet(Math.PI,{w:FW2,h:3.5,d:.95,doors:3,title:"🔞 酒類 BEER・WINE",signBg:"#5A1424",rows:[BEER,BEER.slice(3).concat(BEER.slice(0,3)),["梅酒","清酒","高粱酒","梅酒","清酒","高粱酒"],["紅酒","白酒","香檳","紅酒","白酒","香檳"]]});
+    cabinet(7*Math.PI/6,{w:FW2,h:3.5,d:.95,doors:3,title:"🍵 茶飲・果汁・鮮食",rows:[rep(TEA,6),rep(TEA.slice(2).concat(TEA),6),rep(["布丁","御飯糰","布丁"],6),rep(["鮮奶茶","礦泉水","運動飲料"],6)]});
+    // 醫療用品專區:三座玻璃藥品櫃(收集冊裡每一樣醫療用品都在架上,看得到實物的樣子)
+    cabinet(3*Math.PI/2,{w:FW2,h:3.4,d:.85,doors:2,title:"🏥 醫療用品專區・麻醉藥物",signBg:"#C8102E",signFg:"#FFFFFF",inner:0xF4FAFF,rows:chunk(medOf("麻醉藥物"),8)});
+    cabinet(4*Math.PI/3,{w:FW2,h:3.4,d:.85,doors:2,title:"💓 升壓降壓藥・🩸 血品",signBg:"#C8102E",signFg:"#FFFFFF",inner:0xF4FAFF,rows:[...chunk(medOf("升壓與降壓藥"),7),medOf("血品")]});
+    cabinet(2*Math.PI/3,{w:FW2,h:3.4,d:.85,doors:2,title:"🫁 呼吸道・管路・監測",signBg:"#C8102E",signFg:"#FFFFFF",inner:0xF4FAFF,rows:chunk(medOf("呼吸道與管路","監測與保溫備品"),7)});
+    { const cr=new THREE.Group(); const red=new THREE.MeshStandardMaterial({color:0xE2463F,emissive:0xE2463F,emissiveIntensity:.4}); glow.push([red,.4,1.2]); for(const [w,h] of [[.9,.3],[.3,.9]]) cr.add(new THREE.Mesh(new THREE.BoxGeometry(w,h,.08),red)); place(cr,3*Math.PI/2,AP-.2,FL+4.2); }
+    // 門邊的矮展示櫃:手術室夥伴卡與設備;另一邊是熱食保溫櫃
+    { const P=medOf("手術室夥伴與設備"); cabinet(Math.PI/6,{w:FW-.6,h:2.3,d:.7,doors:2,title:"🧑‍⚕️ 手術室夥伴・設備",signBg:"#2E9C97",signFg:"#FFFFFF",base:.35,rows:[P.slice(0,7),P.slice(7)],at:AP-.55}); }
+    cabinet(-Math.PI/6,{w:FW-.6,h:2.1,d:.75,doors:2,title:"🔥 熱食保溫櫃",signBg:"#C8501E",signFg:"#FFFFFF",inner:0xFFE2B8,base:.9,body:0xC8501E,rows:[["烤地瓜","熱狗堡","肉包","烤地瓜","熱狗堡","肉包"]],at:AP-.6});
+    // 中島貨架:兩面都擺零食(不是透明櫃,也畫出每一樣零食的樣子)
+    const SNK=["洋芋片","巧克力","牛奶糖","小熊軟糖","夾心餅乾","蛋捲","海苔脆片","棒棒糖"];
+    for(const sx of [-1,1]){ const gw=3.4, gh=1.8, rows=3, bm=M(0xFAF6EE,{roughness:.6}), gd=new THREE.Group(); gd.position.set(sx*1.75,FL,-1.3); g.add(gd);
+      const gb=(w,h,d,x,y,z,m)=>{ const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m); b.position.set(x,y,z); gd.add(b); return b; };
+      gb(.14,gh,gw,0,gh/2,0,bm); gb(1.0,.16,gw,0,.08,0,bm); gb(1.04,.06,gw+.04,0,gh+.03,0,gold); gb(1.0,.3,.06,0,gh+.18,gw/2,gold);
+      for(const side of [1,-1]){ const sg=new THREE.Group(); sg.rotation.y=side*Math.PI/2; gd.add(sg); const SK=stocker(SNK), rh=(gh-.2)/rows;
+        for(let r=0;r<rows;r++){ const y0=.16+r*rh, nm=rep(SNK.slice((r*3+(side>0?0:5)+(sx>0?2:0))%8).concat(SNK),6);
+          const sh=new THREE.Mesh(new THREE.BoxGeometry(gw,.03,.42),M(0xD8C7A8,{roughness:.6})); sh.position.set(0,y0,.28); sg.add(sh);
+          SK.row(nm,-gw/2+.05,gw/2-.05,y0+.015,.3,rh*.78,.3);
+          const tg=new THREE.Mesh(new THREE.PlaneGeometry(gw-.1,.07),tagStrip(nm,gw-.1,.07)); tg.position.set(0,y0+.02,.5); sg.add(tg); }
+        sg.add(SK.mesh()); } }
+    // 冰淇淋櫃:上面是玻璃,看得到裡面一支支冰棒、雪糕
     { const ic=new THREE.Group(); place(ic,5*Math.PI/3,AP-.85,FL); const bx=new THREE.Mesh(new THREE.BoxGeometry(2.6,1.0,1.1),white); bx.position.y=.5; ic.add(bx);
-      const top=new THREE.Mesh(new THREE.PlaneGeometry(2.4,.95),lit(tex(256,96,(c,w,h)=>{ c.fillStyle="#DFF3FF"; c.fillRect(0,0,w,h); const cols=["#FFC4D6","#FFF1C1","#C8F0D2","#6B3E26","#F7B6C8","#FFFFFF","#C9A0E8","#FFD79A"]; for(let i=0;i<8;i++) for(let j=0;j<3;j++){ c.fillStyle=cols[(i+j*3)%8]; c.fillRect(6+i*31,6+j*30,26,25); } }),.25,.5));
-      top.rotation.x=-Math.PI/2; top.position.y=1.01; ic.add(top); const lb=new THREE.Mesh(new THREE.PlaneGeometry(1.6,.35),lit(tex(256,56,(c,w,h)=>{ c.fillStyle="#4FA3E0"; c.fillRect(0,0,w,h); c.fillStyle="#fff"; c.font=font(700,30); c.textAlign="center"; c.textBaseline="middle"; c.fillText("🍦 冰淇淋",w/2,h/2+2); }),.3,.8)); lb.position.set(0,.6,.56); ic.add(lb); }
-    // 雜誌架 + ATM(門的兩側,矮矮的,不擋窗)
-    { const mg=new THREE.Mesh(new THREE.BoxGeometry(FW-.7,1.1,.45),[white,white,gold,white,new THREE.MeshStandardMaterial({map:tex(256,96,(c,w,h)=>{ c.fillStyle="#fff"; c.fillRect(0,0,w,h); const cols=["#E2463F","#4FA3E0","#F2C94C","#5DAE8B","#9B7FD1","#FF8AC8","#1F2A44"]; for(let i=0;i<7;i++){ c.fillStyle=cols[i]; c.fillRect(4+i*36,8,32,80); c.fillStyle="#fff"; c.fillRect(8+i*36,14,24,8); } }),roughness:.7}),white]); place(mg,Math.PI/6,AP-.4,FL+.55);
-      const atm=new THREE.Group(); place(atm,-Math.PI/6,AP-.5,FL); const ab=new THREE.Mesh(new RoundedBoxGeometry(.95,2.0,.7,2,.06),M(0x8A929C,{metalness:.5,roughness:.4})); ab.position.y=1.0; atm.add(ab);
-      const sc=new THREE.Mesh(new THREE.PlaneGeometry(.6,.42),lit(tex(128,96,(c,w,h)=>{ c.fillStyle="#1F6FB2"; c.fillRect(0,0,w,h); c.fillStyle="#fff"; c.font=font(700,28); c.textAlign="center"; c.fillText("ATM",w/2,58); }),.6,1)); sc.position.set(0,1.45,.36); atm.add(sc); }
+      const ICE=["紅豆冰棒","巧克力雪糕","芒果冰棒","霜淇淋"];
+      const top=new THREE.Mesh(new THREE.PlaneGeometry(2.4,.98),new THREE.MeshBasicMaterial({color:0xDFF3FF})); top.rotation.x=-Math.PI/2; top.position.y=1.004; ic.add(top);
+      { const lay=new THREE.Group(); lay.rotation.x=-Math.PI/2; lay.position.y=1.03; ic.add(lay); const SK=stocker(ICE);
+        SK.row(rep(ICE,6),-1.15,1.15,-.48,0,.4,.1); SK.row(rep(ICE.slice(2).concat(ICE),6),-1.15,1.15,.02,0,.4,.1); lay.add(SK.mesh()); }
+      const gl=new THREE.Mesh(new THREE.PlaneGeometry(2.5,1.04),glass); gl.rotation.x=-Math.PI/2; gl.position.y=1.12; ic.add(gl);
+      const lb=new THREE.Mesh(new THREE.PlaneGeometry(1.6,.35),lit(tex(256,56,(c,w,h)=>{ c.fillStyle="#4FA3E0"; c.fillRect(0,0,w,h); c.fillStyle="#fff"; c.font=font(700,30); c.textAlign="center"; c.textBaseline="middle"; c.fillText("🍦 冰品",w/2,h/2+2); }),.3,.8)); lb.position.set(0,.6,.56); ic.add(lb); }
     // 結帳櫃檯:收銀機、關東煮、茶葉蛋滷鍋;後面站著店員
     const steam=[];
     const counter=new THREE.Group(); place(counter,Math.PI/2,AP-2.2,FL);
@@ -2827,7 +2890,6 @@ async function buildWorld(){
       for(let k=0;k<4;k++){ const cs=new THREE.Mesh(new THREE.CylinderGeometry(.1,.08,.5,12),white); cs.position.set(-.05+(k%2)*.12,1.55,-.15+Math.floor(k/2)*.14); cb.add(cs); }
       const sgn=new THREE.Mesh(new THREE.PlaneGeometry(2.4,.6),lit(tex(512,128,(c,w,h)=>{ c.fillStyle="#3B2416"; c.fillRect(0,0,w,h); c.strokeStyle="#D9A84E"; c.lineWidth=6; c.strokeRect(5,5,w-10,h-10); c.fillStyle="#FFE7A8"; c.font=font(700,54); c.textAlign="center"; c.textBaseline="middle"; c.fillText("☕ 現煮咖啡",w/2,h/2+3); }),.4,1.1)); sgn.position.set(0,3.5,-.35); cb.add(sgn); }
     // 水晶吊燈 + 一圈金色吊燈,晚上把店裡照得亮亮的
-    const bulbs=[]; const bulbM=new THREE.MeshStandardMaterial({color:0xFFF3D6,emissive:0xFFD98A,emissiveIntensity:.6}); glow.push([bulbM,.6,2.2]);
     { const ch=new THREE.Group(); ch.position.y=FL+H-1.3; g.add(ch); const crys=new THREE.MeshPhysicalMaterial({color:0xFFFFFF,transparent:true,opacity:.6,roughness:0,metalness:.1});
       for(const [r,y] of [[1.2,0],[.75,.35]]){ const ring=new THREE.Mesh(new THREE.TorusGeometry(r,.05,8,40),gold); ring.rotation.x=Math.PI/2; ring.position.y=y; ch.add(ring);
         const n=Math.round(r*10); for(let k=0;k<n;k++){ const a=k/n*Math.PI*2; const b=new THREE.Mesh(new THREE.SphereGeometry(.08,8,6),bulbM); b.position.set(Math.cos(a)*r,y+.1,Math.sin(a)*r); ch.add(b);
@@ -2878,7 +2940,7 @@ async function buildWorld(){
       const near=shopOpen||who.some(p=>Math.hypot(p.x-doorW.x,p.z-doorW.z)<4.2); door.open+=((near?1:0)-door.open)*Math.min(1,dt*5);
       door.L.position.x=FW/4+door.open*(FW/2-.15); door.R.position.x=-FW/4-door.open*(FW/2-.15); door.sen.material.color.setHex(near?0xFFB13D:0x4CFF8A);
       if(near&&!near0){ wave=2.4; if(!shopOpen) SOUND.chime&&SOUND.chime(); } near0=near;
-      door.star.rotation.y=tt*1.2;
+
       // 店員:平常輕輕晃,有人進門就揮手說歡迎光臨
       if(wave>0){ wave-=dt; cu.armR.sh.rotation.set(-2.7,0,.35+Math.sin(tt*10)*.35); cu.armR.fore.rotation.x=-.3; } else { cu.armR.sh.rotation.set(-.25,0,.12); cu.armR.fore.rotation.x=-.75; }
       cu.body.rotation.z=Math.sin(tt*1.3)*.03; cu.head.rotation.y=Math.sin(tt*.6)*.25;
@@ -3003,10 +3065,10 @@ async function buildWorld(){
         const wm=new THREE.Mesh(new THREE.SphereGeometry(.4,16,10,0,Math.PI*2,0,Math.PI/2),M(0x3E8E41)); wm.rotation.x=Math.PI; wm.position.set(-.45,.4,-.3); g.add(wm);
         const fl=new THREE.Mesh(new THREE.CircleGeometry(.39,16),M(0xF2545B)); fl.rotation.x=-Math.PI/2; fl.position.set(-.45,.41,-.3); g.add(fl);
         for(let i=0;i<2;i++){ const cup=new THREE.Mesh(new THREE.CylinderGeometry(.08,.06,.18,10),M([0xFFD23F,0x7EC4F2][i])); cup.position.set(-.1+i*.25,.12,.55); g.add(cup); } return g; };
-      // 原本的花圃、路燈、青苔石、長椅、野餐墊大多收進「佈置」選單,讓大家自己擺(小攤販已經拆掉,東西都搬進好麻吉超商)
+      // 原本的花圃、路燈、青苔石、長椅、野餐墊大多收進「佈置」選單,讓大家自己擺(小攤販已經拆掉,東西都搬進好麻吉超市)
       MK={bed,rocks,picnic,bench};
       ISL.forEach(I=>{ const [r0,r1]=range(I), ok=okI(I);
-        if(I.store) return;   // 好麻吉超商島:由 STORE 自己擺(超商、戶外座位、路燈)
+        if(I.store) return;   // 好麻吉超市島:由 STORE 自己擺(超商、戶外座位、路燈)
         { const sp=spot(I,r0,r1,3,2.2,ok); if(sp) put(bed(I.i),sp,.9+rnd()*.3); }
         { const sp=spot(I,r0,r1,4,2.4,ok); if(sp) put(lamp(),sp); } });
       // 蝴蝶(白天)與螢火蟲(晚上):繞著各島飛
@@ -3314,7 +3376,7 @@ async function buildWorld(){
     const A=islandAt(from), B=islandAt(to);
     if(A===B) return out.concat(within(A,from,to));
     const ends=(A,B)=>{ const br=BRIDGES.find(b=>(b.i===A.i&&b.j===B.i)||(b.i===B.i&&b.j===A.i)); return br?(br.i===A.i?[br.a,br.b]:[br.b,br.a]):null; };
-    // 沿著橋一座島一座島走過去(最少過幾座橋),例如好麻吉超商島要經過專科照護島或專科手術島
+    // 沿著橋一座島一座島走過去(最少過幾座橋),例如好麻吉超市島要經過專科照護島或專科手術島
     const prevI={[A.i]:-1}, q=[A.i]; while(q.length&&prevI[B.i]===undefined){ const i=q.shift(); for(const br of BRIDGES){ const j=br.i===i?br.j:br.j===i?br.i:-1; if(j>=0&&prevI[j]===undefined){ prevI[j]=i; q.push(j); } } }
     const chain=[B.i]; while(prevI[chain[0]]>=0) chain.unshift(prevI[chain[0]]);
     let cur=from; for(let k=0;k<chain.length-1;k++){ const I0=ISL[chain[k]], I1=ISL[chain[k+1]], e=ends(I0,I1); out.push(...within(I0,cur,e[0]),e[1].clone()); cur=e[1]; }
@@ -3445,8 +3507,8 @@ async function buildWorld(){
     const halo=new THREE.Sprite(new THREE.SpriteMaterial({map:glow,transparent:true,depthWrite:false,depthTest:false,opacity:.5})); halo.scale.set(5.4,5.4,1); halo.renderOrder=19;
     const light=new THREE.PointLight(0x5AA8FF,.7,5,2);
     const g=new THREE.Group(); g.add(halo); g.add(core); g.add(light); g.visible=false; scene.add(g); core.userData.orb=true; return {g,core,halo,light,kind:null,obj:null,t:0}; })();
-  const ORB_TXT={iv:"點藍色光球:拉著點滴架走",stool:"點藍色光球:坐上椅子滑",lounge:"點藍色光球:戴上太陽眼鏡躺下休息",palm:"點藍色光球:搖樹叢",wish:"點藍色光球:丟硬幣許願,抽一題猜題",pick:"點藍色光球:撿起來",castle:"點藍色光球:蹲下來玩沙、蓋城堡",ring:"點藍色光球:拿救生圈去游泳",board:"點藍色光球:帶板子下海(衝浪板衝浪、長板划 SUP)",vball:"點藍色光球:打沙灘排球",boat:"點一下:坐小船、在船上釣魚",heart:"點一下:把愛心拔起來搬到別的地方",turtle:"點藍色光球:摸摸海龜",store:"點藍色光球:走進好麻吉超商",seat:"點藍色光球:坐到戶外座位吃東西"};
-  const HOVER_TXT={iv:"點一下:拉著點滴架走",stool:"點一下:坐上椅子滑",lounge:"點一下:戴太陽眼鏡躺下休息",palm:"點一下:搖樹叢,看會掉下什麼",wish:"點一下:丟硬幣許願,抽一題器官系統猜題",pick:"點一下:撿起來",castle:"點一下:蹲下來玩沙、蓋城堡",ring:"點一下:拿救生圈去海裡游泳",board:"點一下:帶板子下海(衝浪板衝浪、長板划 SUP)",vball:"點一下:打沙灘排球",boat:"點一下:坐小船、在船上釣魚(再點一次小船就上岸)",heart:"點一下:把愛心拔起來,再點沙灘放到新的位置",turtle:"點一下:摸摸海龜(海龜也會偷吃地上的垃圾喔)",store:"點一下:走進好麻吉超商,買醫療用品、零食、飲料、關東煮、茶葉蛋、酒和咖啡",seat:"點一下:坐到戶外座位,享用在超商買的東西"};
+  const ORB_TXT={iv:"點藍色光球:拉著點滴架走",stool:"點藍色光球:坐上椅子滑",lounge:"點藍色光球:戴上太陽眼鏡躺下休息",palm:"點藍色光球:搖樹叢",wish:"點藍色光球:丟硬幣許願,抽一題猜題",pick:"點藍色光球:撿起來",castle:"點藍色光球:蹲下來玩沙、蓋城堡",ring:"點藍色光球:拿救生圈去游泳",board:"點藍色光球:帶板子下海(衝浪板衝浪、長板划 SUP)",vball:"點藍色光球:打沙灘排球",boat:"點一下:坐小船、在船上釣魚",heart:"點一下:把愛心拔起來搬到別的地方",turtle:"點藍色光球:摸摸海龜",store:"點藍色光球:走進好麻吉超市",seat:"點藍色光球:坐到戶外座位吃東西"};
+  const HOVER_TXT={iv:"點一下:拉著點滴架走",stool:"點一下:坐上椅子滑",lounge:"點一下:戴太陽眼鏡躺下休息",palm:"點一下:搖樹叢,看會掉下什麼",wish:"點一下:丟硬幣許願,抽一題器官系統猜題",pick:"點一下:撿起來",castle:"點一下:蹲下來玩沙、蓋城堡",ring:"點一下:拿救生圈去海裡游泳",board:"點一下:帶板子下海(衝浪板衝浪、長板划 SUP)",vball:"點一下:打沙灘排球",boat:"點一下:坐小船、在船上釣魚(再點一次小船就上岸)",heart:"點一下:把愛心拔起來,再點沙灘放到新的位置",turtle:"點一下:摸摸海龜(海龜也會偷吃地上的垃圾喔)",store:"點一下:走進好麻吉超市,買醫療用品、零食、飲料、關東煮、茶葉蛋、酒和咖啡",seat:"點一下:坐到戶外座位,享用在超商買的東西"};
   function showOrb(kind,obj,hover){ ORB.kind=kind; ORB.obj=obj; ORB.t=0; ORB.hover=!!hover; ORB.g.visible=true; $("hint").textContent=(hover?HOVER_TXT:ORB_TXT)[kind]||""; }
   function hideOrb(){ if(!ORB.g.visible) return; ORB.g.visible=false; ORB.kind=null; ORB.obj=null; ORB.hover=false; setHud(); }
   function orbTick(dt,tt){ if(!ORB.g.visible) return; ORB.t+=dt; const o=ORB.obj; const top=ORB.kind==="iv"?7.4:ORB.kind==="stool"?4.0:ORB.kind==="palm"?(o.userData.crown||5)+1.2:ORB.kind==="pick"?1.8:ORB.kind==="castle"?3.4:ORB.kind==="ring"?3.4:ORB.kind==="wish"?4.6:3.4;
@@ -3609,7 +3671,7 @@ async function buildWorld(){
       if(b.hasAttribute("data-wk")){ if(guestNo()) return; const k=+b.dataset.wk; AIPICK[key]=k; aiAnswer(key,k); draw(k); return; }
       if(b.hasAttribute("data-wbook")){ P.hidden=true; const t=byId[topic]; if(t) goDistrict(t.sys,topic); return; }
       if(b.hasAttribute("data-wagain")){ P.hidden=true; wishAt(FOUNTAIN); } }; }
-  // 好麻吉超商:走到自動門前(門會打開、叮咚),店員揮手,打開商店
+  // 好麻吉超市:走到自動門前(門會打開、叮咚),店員揮手,打開商店
   function storeAt(){ if(!STORE) return; prep(); const p=STORE.front.clone(); viewIsl=STORE.I.i; faceCamera=false;
     route(pathTo(p),()=>{ nurse.quaternion.setFromAxisAngle(up0,Math.PI); mode="idle"; window.__openStore&&window.__openStore(); }); marker(p); }
   function actOn(kind,obj){ if(kind==="store"){ storeAt(); return; } if(kind==="seat"){ seatAt(obj); return; } if(kind==="wish"){ wishAt(obj); return; } if(kind==="palm") shakePalm(obj); else if(kind==="pick") collect(obj); else if(kind==="castle") sandPlay(obj); else if(kind==="ring") takeRing(obj); else if(kind==="board") takeBoard(obj); else if(kind==="vball") vballPlay(obj); else if(kind==="boat") boatToggle(obj); else if(kind==="heart") liftHeart(obj); else if(kind==="turtle") petTurtle(obj); }
@@ -3847,7 +3909,7 @@ async function buildWorld(){
     nurse.quaternion.setFromAxisAngle(up0,g.rotation.y).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),-(Math.PI/2-.42)));
     ud.body.position.y=0; ud.body.rotation.set(Math.sin(tt*1.4)*.015,0,0); ud.legs.forEach((l,i)=>l.rotation.set(0,0,(i?-1:1)*.06));
     ud.armR.sh.rotation.set(-2.75,0,.55); ud.armR.fore.rotation.x=-1.7; ud.armL.sh.rotation.set(-2.75,0,-.55); ud.armL.fore.rotation.x=-1.7; ud.head.rotation.set(.25,Math.sin(tt*.5)*.15,0); }
-  /* ================= 好麻吉超商的戶外座位:坐下來,把托盤上買的東西一樣一樣吃掉、喝掉 ================= */
+  /* ================= 好麻吉超市的戶外座位:坐下來,把托盤上買的東西一樣一樣吃掉、喝掉 ================= */
   let SEAT=null;
   const DRINKS=new Set(["can","bottle","wine","cup","coffee","icecoffee"]);
   function foodModel(it){ const g=new THREE.Group(), c=it.col; const add=(geo,mat,x=0,y=0,z=0)=>{ const m=new THREE.Mesh(geo,mat); m.position.set(x,y,z); g.add(m); return m; };
@@ -3871,6 +3933,7 @@ async function buildWorld(){
       case "pop": add(new THREE.CylinderGeometry(.012,.012,.3,6),M(0xFFFFFF),0,-.15); add(new THREE.CylinderGeometry(.13,.13,.04,16),M(c),0,.03).rotation.x=Math.PI/2; break;
       case "cookie": add(new THREE.CylinderGeometry(.16,.16,.05,16),M(c,{roughness:.9})).rotation.x=Math.PI/2; break;
       case "pudding": add(new THREE.CylinderGeometry(.09,.13,.16,16),M(c,{roughness:.3})); add(new THREE.CylinderGeometry(.09,.09,.03,16),M(0x7A3E12),0,.09); break;
+      case "icebar": add(new THREE.BoxGeometry(.16,.3,.08),M(c,{roughness:.5}),0,.08); add(new THREE.BoxGeometry(.04,.16,.02),M(0xE8D2A6),0,-.13); break;
       case "cone": add(new THREE.ConeGeometry(.1,.26,12),M(0xD9A35A),0,-.1).rotation.x=Math.PI; add(new THREE.SphereGeometry(.12,12,10),M(c),0,.08); add(new THREE.ConeGeometry(.08,.14,12),M(c),0,.2); break;
       default: add(new THREE.SphereGeometry(.12,10,8),M(c)); }
     return g; }
@@ -3879,7 +3942,7 @@ async function buildWorld(){
     const cp=STORE.chairPos(t,best), out=new THREE.Vector3(cp.x-t.position.x,0,cp.z-t.position.z).normalize();
     const stand=freeSpot(new THREE.Vector3(t.position.x,0,t.position.z).addScaledVector(out,2.75),t.position); viewIsl=islandAt(stand).i; faceCamera=false;
     route(pathTo(stand),()=>{ SEAT={t,k:best,stand,cur:null,food:null,ft:0,wait:0,tip:0,ate:0}; mode="seat"; setTools(false); faceCamera=false; poof(nurse.position);
-      if(!TRAY.length) toast("🪑 坐下來休息一下~<small>去好麻吉超商買點吃的、喝的,按「拿到戶外座位享用」就會端過來</small>"); else toast(`🍽️ 開動囉!托盤上有 ${TRAY.length} 樣`); }); marker(stand); }
+      if(!TRAY.length) toast("🪑 坐下來休息一下~<small>去好麻吉超市買點吃的、喝的,按「拿到戶外座位享用」就會端過來</small>"); else toast(`🍽️ 開動囉!托盤上有 ${TRAY.length} 樣`); }); marker(stand); }
   // 從超商按「拿到戶外座位享用」:已經坐著就直接吃,不然走到離門口最近的桌子
   function goSeat(){ if(!STORE) return; if(SEAT) return; let best=null, bd=1e9; for(const t of STORE.tables){ const d=Math.hypot(t.position.x-nurse.position.x,t.position.z-nurse.position.z); if(d<bd){ bd=d; best=t; } } seatAt(best); }
   function seatEnd(stay){ if(!SEAT) return; const S=SEAT; SEAT=null; const ud=nurse.userData;
@@ -4504,11 +4567,12 @@ async function buildWorld(){
     _orLook:(cx,cy,cz,tx,ty,tz)=>{ const a=OR.toW(cx,cz), b=OR.toW(tx,tz); camTween=null; controls.enabled=false; camera.position.set(a.x,TOP+cy,a.z); controls.target.set(b.x,TOP+ty,b.z); controls.update(); },
     _walkP:()=>walk&&walk.P?walk.P.map(q=>[+q.x.toFixed(2),+q.z.toFixed(2)]):null,
     _exits:()=>ISL.map(I=>{ const O=outer(I); return O?[+O.a.toFixed(2),+O.rW.toFixed(1),O.I.i]:null; }), _br:()=>BRIDGES.map(b=>[b.a.x,b.a.z,b.b.x,b.b.z]), _off:()=>OFF&&{phase:OFF.phase,kind:OFF.kind}, _isl:()=>ISL.map(I=>[I.c.x,I.c.z,I.R]), _goIsl:(i)=>{ const I=ISL[i]; nurse.position.set(I.c.x+(I.ring?I.ring+2:PR+3),TOP,I.c.z); },
-    _pet:(i)=>petTurtle(TURTLES.list[i||0].g), _turtles:()=>TURTLES.list, _snk:()=>snorkelFind(), _gull:()=>LIFE.gullNow(), _clipCheck:()=>clipCheck(), takeOut, setPet:(cfg)=>{ PET.set(cfg); }, petPat:()=>PET.pat(), _petPos:()=>PET.P.g?[+PET.P.g.position.x.toFixed(2),+PET.P.g.position.z.toFixed(2)]:null, _petJob:()=>!!PET.P.job, _staffPos:()=>ISL[3].room.staffPos(), _dev:(n)=>IV.has(n), _holdIV:()=>holdIV, _onStool:()=>onStool, _perf:()=>{ const st={mesh:0,vis:0,cast:0,inst:0}; scene.traverseVisible(o=>{ if(o.isMesh){ st.vis++; if(o.castShadow) st.cast++; if(o.isInstancedMesh) st.inst++; } }); scene.traverse(o=>{ if(o.isMesh) st.mesh++; }); return {...st,calls:renderer.info.render.calls,tris:renderer.info.render.triangles,pr:renderer.getPixelRatio(),geo:renderer.info.memory.geometries,tex:renderer.info.memory.textures}; }, _store:()=>STORE&&{front:[STORE.front.x,STORE.front.z],tables:STORE.tables.map(t=>[+t.position.x.toFixed(1),+t.position.z.toFixed(1)])}, _shop:()=>storeAt(), _seat:(i)=>seatAt(STORE.tables[i||0]), _seatOn:()=>!!SEAT, _tray:()=>[...TRAY], goSeat:()=>goSeat(), _solid:(x,z,px,pz)=>{ const q={x,z}; solidPush(q,{x:px,z:pz}); return [+q.x.toFixed(2),+q.z.toFixed(2)]; }, _gulls:()=>LIFE.gulls, _fallen:()=>FALLEN, _bonus:()=>window.__coins(),
+    _pet:(i)=>petTurtle(TURTLES.list[i||0].g), _turtles:()=>TURTLES.list, _snk:()=>snorkelFind(), _gull:()=>LIFE.gullNow(), _clipCheck:()=>clipCheck(), takeOut, setPet:(cfg)=>{ PET.set(cfg); }, petPat:()=>PET.pat(), _petPos:()=>PET.P.g?[+PET.P.g.position.x.toFixed(2),+PET.P.g.position.z.toFixed(2)]:null, _petJob:()=>!!PET.P.job, _staffPos:()=>ISL[3].room.staffPos(), _dev:(n)=>IV.has(n), _holdIV:()=>holdIV, _onStool:()=>onStool, _perf:()=>{ const st={mesh:0,vis:0,cast:0,inst:0}; scene.traverseVisible(o=>{ if(o.isMesh){ st.vis++; if(o.castShadow) st.cast++; if(o.isInstancedMesh) st.inst++; } }); scene.traverse(o=>{ if(o.isMesh) st.mesh++; }); return {...st,calls:renderer.info.render.calls,tris:renderer.info.render.triangles,pr:renderer.getPixelRatio(),geo:renderer.info.memory.geometries,tex:renderer.info.memory.textures}; }, _store:()=>STORE&&{c:[STORE.I.c.x,STORE.I.c.z],top:TOP,front:[STORE.front.x,STORE.front.z],tables:STORE.tables.map(t=>[+t.position.x.toFixed(1),+t.position.z.toFixed(1)])}, _shop:()=>storeAt(), _seat:(i)=>seatAt(STORE.tables[i||0]), _seatOn:()=>!!SEAT, _tray:()=>[...TRAY], goSeat:()=>goSeat(), _solid:(x,z,px,pz)=>{ const q={x,z}; solidPush(q,{x:px,z:pz}); return [+q.x.toFixed(2),+q.z.toFixed(2)]; }, _gulls:()=>LIFE.gulls, _fallen:()=>FALLEN, _bonus:()=>window.__coins(),
     _dropLitter:()=>{ const lit=mkLitter(0xE46F8E,false); lit.position.set(nurse.position.x+2,TOP+.3,nurse.position.z+1); lit.userData={v:new THREE.Vector3(),t:0,act:"pick",item:"垃圾",fallen:true,rest:true,age:20}; scene.add(lit); FALLEN.push(lit); return lit; },
     offStart:(k)=>{ const was=SNORKEL; SNORKEL=k==="snorkel"; offStart(k==="snorkel"?"free":k); if(SNORKEL&&!was&&OFF) toast("🤿 戴上面鏡去浮潛!在海裡游一游,會撿到金幣、垃圾、漂流瓶題目或各種收藏品"); setHud(); }, offEnd:()=>offEnd(), fishStart:()=>fishStart(), fishEnd:()=>fishEnd(), _approach:(k)=>approach(k,k==="iv"?IV.g:k==="stool"?STOOL.g:LOUNGERS[0]), _obsAll:()=>OBST().filter(o=>!o.room&&o.r>.5).map(o=>[+o.c.x.toFixed(2),+o.c.z.toFixed(2),+o.r.toFixed(2)]), _obs:()=>OBS.map(o=>[+o.c.x.toFixed(1),+o.c.z.toFixed(1),+o.r.toFixed(2)]), _act:(k,i)=>actOn(k,k==="wish"?FOUNTAIN:k==="palm"?trees.filter(t=>t.visible)[i||0]:k==="pick"?LIFE.picks[i||0]:k==="castle"?BEACH.castles[i||0]:BEACH.rings[i||0]), _trees:()=>{ const c={}; trees.forEach(t=>{ const k=islandAt(t.position).i+(t.visible?"":"h"); c[k]=(c[k]||0)+1; }); return c; }, _busy:()=>[!!BUSY,!!SAND,!!RINGPOST,FALLEN.length,OFF&&OFF.ring], _useOrb:()=>useOrb(), _act2:(k)=>{ if(k==="boat") boatToggle(BEACH.boats[0]); if(k==="heart") liftHeart(BEACH.hearts[0]); }, _st:()=>({boat:!!BOAT,carry:!!CARRY,turtles:TURTLES.list.map(t=>t.mode+":"+t.g.position.x.toFixed(1)), tpos:TURTLES.list.map(t=>[t.g.position.x,t.g.position.y,t.g.position.z,t.mode]),heart:BEACH.hearts[0]&&BEACH.hearts[0].position.toArray().map(v=>+v.toFixed(1)),boatPos:BEACH.boats[0]&&BEACH.boats[0].position.toArray().map(v=>+v.toFixed(1)),nurse:nurse.position.toArray().map(v=>+v.toFixed(1))}), _walk:(x,z)=>walkHere(new THREE.Vector3(x,0,z)), _arm:(sx,sy,sz,fx)=>{ const ud=nurse.userData; ud.armR.sh.rotation.set(sx,sy,sz); ud.armR.fore.rotation.x=fx; nurse.updateMatrixWorld(true); const h=ud.armR.hand.getWorldPosition(new THREE.Vector3()), hd=ud.head.getWorldPosition(new THREE.Vector3()); const inv=nurse.matrixWorld.clone().invert(); h.applyMatrix4(inv); hd.applyMatrix4(inv); return {hand:h.toArray().map(v=>+v.toFixed(2)), head:hd.toArray().map(v=>+v.toFixed(2))}; }, _coins:()=>BURIED.list.filter(g=>g.visible).length, _litter:()=>FALLEN.filter(o=>o.userData.item==="垃圾").length, _collect:(it)=>{ const o=it==="金幣"?BURIED.list.find(g=>g.visible):FALLEN.find(x=>x.userData.item==="垃圾"&&x.userData.rest); if(o) collect(o); return !!o; }, _dance:()=>dance(), _ivPos:()=>IV.g.position.toArray().map(v=>+v.toFixed(2)), _notes:()=>NOTES.length, _pathTo:(x,z)=>pathTo(new THREE.Vector3(x,0,z)).map(p=>[+p.x.toFixed(1),+p.z.toFixed(1)]), _room:()=>{ const R=ISL[3].room; return {doorOut:[R.doorOut.x,R.doorOut.z], c:[ISL[3].c.x,ISL[3].c.z], shore:[outer(ISL[3]).shore.x,outer(ISL[3]).shore.z], inside:(x,z)=>R.inside({x,z})}; }, _board:(i)=>takeBoard(BEACH.boards[i||0]), _vball:()=>vballPlay(BEACH.vb.net), _boards:()=>BEACH.boards.map(g=>[g.userData.kind,+g.position.x.toFixed(1),+g.position.z.toFixed(1),g.userData.bd[0].visible]), _vb:()=>BEACH.vb.net&&BEACH.vb.net.userData.ball.position.toArray().map(x=>+x.toFixed(2)), _lounge:()=>!!LOUNGE, _orb:()=>ORB.g.visible, jumpTo:(s,b)=>jumpTo(s,b), _fish:()=>FISH&&FISH.phase, _off:()=>OFF&&{ph:OFF.phase,kind:OFF.kind}, setFace:(f)=>{ manualFace=f; autoNext=0; }, react:(k)=>react(k), _face:()=>curFace, _nb:()=>{ const b=new THREE.Box3().setFromObject(nurse); return [b.min.toArray(),b.max.toArray(),nurse.scale.x]; }, _dbg:()=>({off:OFF&&{ph:OFF.phase,a:+OFF.a.toFixed(2),r:OFF.r&&+OFF.r.toFixed(1)},v:OFF&&OFF.v&&OFF.v.position.toArray().map(x=>+x.toFixed(1)),tgt:controls.target.toArray().map(x=>+x.toFixed(1)),cam:camera.position.toArray().map(x=>+x.toFixed(1)),tw:!!camTween}), dance:()=>dance(), goIV:()=>goIV(), goStool:()=>goStool(), _stool:()=>onStool, _sb:()=>{ const b=new THREE.Box3().setFromObject(STOOL.g); return [STOOL.g.parent===nurse, STOOL.g.visible, b.min.toArray().map(v=>+v.toFixed(2)), b.max.toArray().map(v=>+v.toFixed(2)), nurse.position.toArray().map(v=>+v.toFixed(2))]; }, goIsland:(i,inst)=>goIsland(i,inst), setBadge:()=>{ const b=nurse.getObjectByName("badge"); if(b){ b.material.map=tex(256,150,drawBadge); b.material.needsUpdate=true; } },
     toggleGold:(v)=>{ gold=v===undefined?!gold:v; nurse.userData.setCap(gold); try{ localStorage.setItem("island-gold",gold?"1":"0"); }catch(e){} }, isOff:()=>!!OFF, _np:()=>[+nurse.position.x.toFixed(1),+nurse.position.z.toFixed(1)], _iv:()=>toggleIV(),    _pose:(...a)=>LIFE._pose(...a), _orca:(i)=>LIFE._orca(i),
-    _look(x,y,z,tx,ty,tz){ camTween=null; controls.enabled=false; camera.position.set(x,y,z); controls.target.set(tx,ty,tz); controls.update(); },
+    _near(x,y,z,tx,ty,tz){ controls.minDistance=.3; camTween=null; controls.enabled=false; camera.position.set(x,y,z); controls.target.set(tx,ty,tz); controls.update(); },
+    _look(x,y,z,tx,ty,tz){ controls.minDistance=9; camTween=null; controls.enabled=false; camera.position.set(x,y,z); controls.target.set(tx,ty,tz); controls.update(); },
     _peek(k=1.9,hy=1.75){ const n=nurse.position, f=new THREE.Vector3(0,0,1).applyQuaternion(nurse.quaternion); camTween=null; controls.enabled=false; camera.position.set(n.x+f.x*k,n.y+hy+.3,n.z+f.z*k); controls.target.set(n.x,n.y+hy,n.z); controls.update(); }};
 }
 })();
