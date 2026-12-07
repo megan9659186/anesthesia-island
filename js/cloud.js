@@ -10,7 +10,14 @@
 
 /* Firebase 主控台 → 專案設定 → 一般 → 你的應用程式 → 網頁應用程式的設定(firebaseConfig),整段貼在這裡。
    這段設定本來就會出現在網頁裡,不是密碼;資料安全靠 Firestore 的安全規則(只能讀寫自己的那一份)。 */
-const CLOUD_CFG = null;
+const CLOUD_CFG = {
+  apiKey: "AIzaSyAGf560htKWBYOAZztHga2pBap11iftxfU",
+  authDomain: "anesthesia-island.firebaseapp.com",
+  projectId: "anesthesia-island",
+  storageBucket: "anesthesia-island.firebasestorage.app",
+  messagingSenderId: "708835789663",
+  appId: "1:708835789663:web:8ef642c610f1107864c4ea"
+};
 
 const FB = "https://www.gstatic.com/firebasejs/10.14.1/";
 // 要跟著帳號走的紀錄。裝置自己的設定(選單開合、音樂、天氣、測試模式)不同步。
