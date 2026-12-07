@@ -520,6 +520,15 @@ body.decoing .hint{display:none}
 .store .tray.empty{display:block}
 .store .eatgo{font:inherit;font-size:13px;font-weight:700;border:0;border-radius:999px;padding:6px 14px;background:#F26B5B;color:#fff;cursor:pointer}
 .store .eatgo:hover{background:#E0533F}
+/* 好麻吉農場:田的成長進度條、按鈕列 */
+.farm .fbar{height:12px;border-radius:999px;background:#EFE6D2;overflow:hidden;margin:6px 0 10px}
+.farm .fbar i{display:block;height:100%;background:linear-gradient(90deg,#8CC63F,#3F8F4E);border-radius:999px}
+.farm .fbtns{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
+.farm .eatgo{font-size:14px;min-height:40px;padding:8px 16px;background:#3F8F4E}
+.farm .eatgo:hover{background:#2F7A34}
+.farm .eatgo:disabled{background:#C9C9C9;cursor:default}
+.farm .eatgo.ghost{background:#fff;color:#8A5A32;border:1.5px solid #C9A06A}
+.farm h2{margin:0 0 6px}
 .store .snote{font-weight:600;color:#8A3A2A}
 .shop .shopit{border:1.5px solid transparent;cursor:pointer;font:inherit;color:var(--ink)}
 .shop .shopit:hover{border-color:#E46F8E;background:#FFF0F4}

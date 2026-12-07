@@ -12,7 +12,8 @@ const ISLAND_DEF=[{k:1,name:"評估給藥島",short:"評估・給藥",ic:"💉",
   {k:5,name:"專科照護島",short:"專科照護",ic:"🤰",sids:["ob","age","endoc"]},
   {k:6,name:"重症安全島",short:"重症安全",ic:"🚑",sids:["fluid","icu","safety"]},
   {k:7,name:"專科手術島",short:"專科手術",ic:"🦴",sids:["cts","thor","nsx","ortho","plast","gsx","uro","eye","ent","trauma","amb"]},
-  {k:8,name:"好麻吉超市島",short:"好麻吉超市",ic:"🏪",sids:[],store:true}];   // 超大豪華便利商店:收集冊裡的醫療用品、零食飲料、關東煮、茶葉蛋、酒、現煮咖啡都在這裡買;門前有戶外座位
+  {k:8,name:"好麻吉超市島",short:"好麻吉超市",ic:"🏪",sids:[],store:true},
+  {k:9,name:"好麻吉農場島",short:"好麻吉農場",ic:"🌾",sids:[],farm:true}];   // 六畝田:超市買種子來種,神秘種子什麼都種得出來;風車、穀倉、筒倉、工具小屋、水井、雞舍、牛、蜂箱、溫室、果樹、拖拉機⋯⋯   // 超大豪華便利商店:收集冊裡的醫療用品、零食飲料、關東煮、茶葉蛋、酒、現煮咖啡都在這裡買;門前有戶外座位
 const byId = Object.fromEntries(T.map(t=>[t.id,t]));
 const sysById = Object.fromEntries(SYS.map(s=>[s.id,s]));
 const $ = id => document.getElementById(id);
@@ -128,9 +129,36 @@ const STORE_MENU=[
   {id:"cafe",t:"☕ 現煮咖啡",note:"店裡兩台全自動咖啡機現磨現煮",items:[["美式咖啡","☕",2,"coffee",0x3B2416],["冰美式","🧊",2,"icecoffee",0x3B2416],["拿鐵","🥛",2,"coffee",0xC8A27A],["冰拿鐵","🧊",2,"icecoffee",0xC8A27A],["卡布奇諾","☕",2,"coffee",0xD9BC98],["焦糖瑪奇朵","🍮",3,"coffee",0xD99A4E],["摩卡","🍫",3,"coffee",0x6B3E26],["燕麥拿鐵","🌾",3,"icecoffee",0xE6D3B3],["黑糖拿鐵","🟤",3,"icecoffee",0x8A5A3A],["抹茶拿鐵","🍵",3,"icecoffee",0x9BC46A],["熱可可","🍫",2,"coffee",0x7A4A2E]]}];
 const STORE_ITEM={}; STORE_MENU.forEach(c=>c.items.forEach(([n,ic,pr,k,col])=>STORE_ITEM[n]={n,ic,pr,k,col,cat:c.id}));
 const TRAY=[];   // 買了還沒吃的東西(到戶外座位坐下來吃)
+/* ---------- 好麻吉農場島:六畝田(種子、肥料在好麻吉超市「🌱 種子・農資」買) ----------
+   每畝田:播種 → 澆水 → 發芽 → 澆水 → 長大 → 澆水 → 成熟 → 收成。每個階段都要澆一次水才會繼續長(下雨天自動澆水),施肥長得快一倍。
+   一般作物收成 3 個放進農場倉庫(能吃的可以拿到好麻吉超市的戶外座位吃);神秘種子種出來可以是任何東西:麻醉藥品、麻醉用品、醫療器材(放進收集冊),或任何一種植物。
+   存在 island-farm:{seed:{種子名:數量}, plots:[null|{c:作物id, s:階段0-3, p:這階段進度0-1, w:有沒有澆水, f:有沒有施肥, at:上次更新時間, out:神秘種子的結果}], barn:{收成名:數量}} */
+// id, 作物, 圖示, 種子價格, 從播種到成熟的秒數(要澆三次水), 能不能吃(3D 造型、顏色)
+const FARM_CROPS=[
+  {id:"tomato",n:"番茄",ic:"🍅",pr:1,sec:180,eat:["fruit",0xE2463F]},
+  {id:"straw",n:"草莓",ic:"🍓",pr:1,sec:150,eat:["fruit",0xE8304A]},
+  {id:"carrot",n:"胡蘿蔔",ic:"🥕",pr:1,sec:150,eat:["carrot",0xF28A1E]},
+  {id:"cabbage",n:"高麗菜",ic:"🥬",pr:1,sec:200,eat:["fruit",0x9BCB6B]},
+  {id:"corn",n:"玉米",ic:"🌽",pr:1,sec:240,eat:["corn",0xF5D547]},
+  {id:"rice",n:"稻米",ic:"🌾",pr:1,sec:210},
+  {id:"sun",n:"向日葵",ic:"🌻",pr:1,sec:240},
+  {id:"melon",n:"西瓜",ic:"🍉",pr:2,sec:300,eat:["melon",0x3F8F4E]},
+  {id:"myst",n:"神秘種子",ic:"🔮",pr:3,sec:300}];
+const FARM_BY={}; FARM_CROPS.forEach(c=>FARM_BY[c.id]=c);
+const FARM_FERT={n:"有機肥料",ic:"🪱",pr:1};
+// 神秘種子可能長出來的植物(其他的可能:收集冊裡任何一樣醫療用品)
+const MYST_PLANTS=[["玫瑰","🌹"],["鬱金香","🌷"],["櫻花","🌸"],["蓮花","🪷"],["仙人掌","🌵"],["竹子","🎋"],["蘑菇","🍄"],["四葉幸運草","🍀"],["楓葉","🍁"],["棕櫚樹苗","🌴"],["盆栽","🪴"],["芙蓉花","🌺"],["橄欖","🫒"],["奇異果","🥝"],["鳳梨","🍍"],["葡萄","🍇"],["桃子","🍑"],["檸檬","🍋"],["辣椒","🌶️"],["茄子","🍆"],["花椰菜","🥦"],["大蒜","🧄"],["酪梨","🥑"],["人參","🫚"]];
+const FARM_PLOTS=6;
+let FARMD={seed:{},plots:[],barn:{}};
+try{ const d=JSON.parse(localStorage.getItem("island-farm")||"null"); if(d&&typeof d==="object") FARMD={seed:d.seed||{},plots:Array.isArray(d.plots)?d.plots:[],barn:d.barn||{}}; }catch(e){}
+while(FARMD.plots.length<FARM_PLOTS) FARMD.plots.push(null);
+const farmSave=()=>{ try{ localStorage.setItem("island-farm",JSON.stringify(FARMD)); }catch(e){} };
+const farmIcon=n=>{ const c=FARM_CROPS.find(x=>x.n===n); if(c) return c.ic; const p=MYST_PLANTS.find(x=>x[0]===n); return p?p[1]:"🌱"; };
+// 收成的蔬果可以拿到戶外座位吃:加進 STORE_ITEM(不在超市貨架上賣)
+FARM_CROPS.forEach(c=>{ if(c.eat) STORE_ITEM[c.n]={n:c.n,ic:c.ic,pr:0,k:c.eat[0],col:c.eat[1],cat:"farm"}; });
 let storeTab="med";
 function openStore(){ const m=document.createElement("div"); m.className="about colbook shop store";
-  const tabs=[{id:"med",t:"🏥 醫療用品專區"},...STORE_MENU];
+  const tabs=[{id:"med",t:"🏥 醫療用品專區"},{id:"seed",t:"🌱 種子・農資"},...STORE_MENU];
   const trayTxt=()=>{ if(!TRAY.length) return `<p class="tray empty">🧺 托盤是空的:買吃的、喝的,再到門前的戶外座位坐下來享用</p>`;
     const cnt={}; TRAY.forEach(n=>cnt[n]=(cnt[n]||0)+1);
     return `<div class="tray"><span>🧺 托盤上有 ${TRAY.length} 樣:${Object.entries(cnt).map(([n,c])=>`${STORE_ITEM[n].ic} ${esc(n)}${c>1?"×"+c:""}`).join("、")}</span><button type="button" class="eatgo" data-eat>🪑 拿到戶外座位享用</button></div>`; };
@@ -139,11 +167,13 @@ function openStore(){ const m=document.createElement("div"); m.className="about 
     if(cur.id==="med") body=`<p class="meta">收集冊裡的藥物、管路、血品與手術室夥伴都在這一區,買了直接放進收集冊;模擬手術室用得到,設備還可以在收集冊裡按「拿出來」直接使用。常見 ${SHOP_PRICE[1]}、少見 ${SHOP_PRICE[2]}、稀有 ${SHOP_PRICE[3]} 金幣。</p>`+
       COLLECT.filter(g=>g.med).map(g=>`<h3 class="colh">${g.c}</h3><div class="colgrid">${g.items.map(([k,ic,r])=>{ const pr=SHOP_PRICE[r], c=BAGD[k]||0;
         return `<button type="button" class="colit shopit r${r}${n<pr?" poor":""}" data-buy="${esc(k)}"><span class="ic">${ic}</span><b>${esc(k)}</b><small>${pr} <i class="gc" aria-hidden="true"></i>${c?` · 有 ${c}`:""}</small></button>`; }).join("")}</div>`).join("");
+    else if(cur.id==="seed") body=`<p class="meta snote">種子、肥料買了放進農場的種子袋,到好麻吉農場島點田地就能種。神秘種子🔮 種出來可以是任何東西:麻醉藥品、麻醉用品、醫療器材,或任何一種植物!</p><div class="colgrid">${[...FARM_CROPS.map(c=>[c.n+(c.id==="myst"?"":"種子"),c.ic,c.pr,c.id]),[FARM_FERT.n,FARM_FERT.ic,FARM_FERT.pr,"fert"]].map(([k,ic,pr,id])=>{ const have=FARMD.seed[id]||0;
+        return `<button type="button" class="colit shopit food${n<pr?" poor":""}" data-seed="${id}"><span class="ic">${ic}</span><b>${esc(k)}</b><small>${pr} <i class="gc" aria-hidden="true"></i>${have?` · 有 ${have}`:""}</small></button>`; }).join("")}</div>`;
     else body=`${cur.note?`<p class="meta snote">${esc(cur.note)}</p>`:""}<div class="colgrid">${cur.items.map(([k,ic,pr])=>`<button type="button" class="colit shopit food${n<pr?" poor":""}" data-food="${esc(k)}"><span class="ic">${ic}</span><b>${esc(k)}</b><small>${pr} <i class="gc" aria-hidden="true"></i></small></button>`).join("")}</div>`;
     m.innerHTML=`<div class="box" role="dialog" aria-modal="true" aria-label="${STORE_NAME}"><button class="x" type="button" aria-label="關閉">✕</button><h2>🏪 ${STORE_NAME} <small class="h24">24H 豪華旗艦店</small></h2>
       <p class="meta">叮咚~歡迎光臨!你有 <b><i class="gc" aria-hidden="true"></i> ${n}</b> 金幣</p>
       <div class="stabs" role="tablist">${tabs.map(t=>`<button type="button" role="tab" class="stab${t.id===cur.id?" on":""}" aria-selected="${t.id===cur.id}" data-tab="${t.id}">${t.t}</button>`).join("")}</div>
-      ${cur.id==="med"?"":trayTxt()}${body}</div>`;
+      ${cur.id==="med"||cur.id==="seed"?"":trayTxt()}${body}</div>`;
     m.querySelector(".x").onclick=close;
     m.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{ storeTab=b.dataset.tab; draw(); m.querySelector(".box").scrollTop=0; });
     const keep=(f)=>{ const st=m.querySelector(".box").scrollTop; f(); draw(); m.querySelector(".box").scrollTop=st; };
@@ -151,6 +181,8 @@ function openStore(){ const m=document.createElement("div"); m.className="about 
       if(!spend(pr,`買 ${it.ic} ${k}`)) return; dailyHit("shop"); colAdd(k); const w=window.__world; w&&w.react&&w.react("right"); keep(()=>{}); });
     m.querySelectorAll("[data-food]").forEach(b=>b.onclick=()=>{ const it=STORE_ITEM[b.dataset.food]; if(!it) return; if(TRAY.length>=12){ toast("🧺 托盤放不下了,先到戶外座位吃一些吧!"); return; }
       if(!spend(it.pr,`買 ${it.ic} ${it.n}`)) return; dailyHit("shop"); TRAY.push(it.n); if(it.cat==="cafe") toast(`☕ 咖啡機磨豆中⋯⋯${esc(it.n)}好了!`); const w=window.__world; w&&w.react&&w.react("right"); keep(()=>{}); });
+    m.querySelectorAll("[data-seed]").forEach(b=>b.onclick=()=>{ const id=b.dataset.seed, c=id==="fert"?FARM_FERT:FARM_BY[id]; if(!c) return;
+      if(!spend(c.pr,`買 ${c.ic} ${id==="fert"||id==="myst"?c.n:c.n+"種子"}`)) return; dailyHit("shop"); FARMD.seed[id]=(FARMD.seed[id]||0)+1; farmSave(); const w=window.__world; w&&w.react&&w.react("right"); keep(()=>{}); });
     const eb=m.querySelector("[data-eat]"); if(eb) eb.onclick=()=>{ close(); const w=window.__world; w&&w.goSeat&&w.goSeat(); }; };
   const close=()=>{ m.remove(); document.removeEventListener("keydown",onKey,true); }; const onKey=e=>{ if(e.key==="Escape"){ e.stopPropagation(); close(); } };
   m.onclick=e=>{ if(e.target===m) close(); }; document.addEventListener("keydown",onKey,true); draw(); document.body.appendChild(m); }
@@ -238,7 +270,7 @@ $("skillbar").addEventListener("change",e=>{ if(e.target.id!=="testMode"||!DEV) 
 $("skillbar").addEventListener("click",e=>{ const b=e.target.closest("[data-sk]"); if(!b) return; const id=b.dataset.sk; if(!hasSkill(id)){ buySkill(id); return; } const w=window.__world; if(!w) return;
   $("skillbar").classList.add("closed"); $("coinToggle").setAttribute("aria-expanded",false);
   if(id==="stool") w.goStool(); else if(id==="iv") w.goIV(); else if(id==="face") $("faceToggle").click(); else if(id==="swim"||id==="sail"||id==="freeswim") w.offStart(id==="swim"?"swim":id==="sail"?"hawaii":"free"); else if(id==="dance") w.dance(); else if(id==="fish") w.fishStart(); else if(id==="gold") w.toggleGold(); });
-{ const box=$("islbar"); box.insertAdjacentHTML("beforeend",ISLAND_DEF.map((I,i)=>`<button type="button" class="islbtn" data-isl="${i}"><b>${I.ic} ${I.k}. ${I.name}</b><small>${I.store?"醫療用品・零食・關東煮・茶葉蛋・酒・咖啡・戶外座位":I.sids.map(id=>(sysById[id]||{}).name).filter(Boolean).join("・")}</small></button>`).join(""));
+{ const box=$("islbar"); box.insertAdjacentHTML("beforeend",ISLAND_DEF.map((I,i)=>`<button type="button" class="islbtn" data-isl="${i}"><b>${I.ic} ${I.k}. ${I.name}</b><small>${I.store?"醫療用品・零食・關東煮・茶葉蛋・酒・咖啡・戶外座位":I.farm?"六畝田・種菜種花・神秘種子・風車・穀倉・牧場":I.sids.map(id=>(sysById[id]||{}).name).filter(Boolean).join("・")}</small></button>`).join(""));
   box.addEventListener("click",e=>{ const b=e.target.closest("[data-isl]"); if(!b||!window.__world) return; window.__world.goIsland(+b.dataset.isl,true); box.classList.add("closed"); $("islToggle").setAttribute("aria-expanded",false); }); }
 /* ---------- 模擬開刀房情境 ---------- */
 /* 模擬開刀房情境題庫
@@ -513,7 +545,7 @@ const DAILY_POOL={
   SNA:[{id:"qG",k:"qG",n:3,t:"答對 3 題通論(G)考古題",ic:"📘"},{id:"q5",k:"q",n:5,t:"答對 5 題考古題(通論或進階都算)",ic:"📝"}],
   CRNA:[{id:"qA",k:"qA",n:3,t:"答對 3 題進階(A)考古題",ic:"📕"},{id:"or2",k:"or",n:2,t:"在模擬手術室救回 2 位病人",ic:"🏥"}],
   ALL:[{id:"read",k:"read",n:2,t:"打開 2 本書讀一讀",ic:"📖"},{id:"ai",k:"ai",n:3,t:"答對 3 題 AI 猜題",ic:"🤖"},{id:"col",k:"col",n:3,t:"收集冊拿到 3 樣東西(釣魚、撿貝殼、浮潛、買東西都算)",ic:"📒"},
-    {id:"trash",k:"trash",n:3,t:"撿 3 次垃圾,讓島保持乾淨",ic:"🗑️"},{id:"shop",k:"shop",n:1,t:"去好麻吉超市買一樣東西",ic:"🏪"},{id:"cafe",k:"cafe",n:1,t:"在好麻吉超市的戶外座位吃點東西、喝杯咖啡",ic:"☕"},{id:"turtle",k:"turtle",n:1,t:"摸摸海龜",ic:"🐢"},
+    {id:"trash",k:"trash",n:3,t:"撿 3 次垃圾,讓島保持乾淨",ic:"🗑️"},{id:"shop",k:"shop",n:1,t:"去好麻吉超市買一樣東西",ic:"🏪"},{id:"farm",k:"farm",n:2,t:"在好麻吉農場島播種 2 畝田",ic:"🌱"},{id:"harv",k:"harvest",n:1,t:"在好麻吉農場島收成一次",ic:"🧺"},{id:"cafe",k:"cafe",n:1,t:"在好麻吉超市的戶外座位吃點東西、喝杯咖啡",ic:"☕"},{id:"turtle",k:"turtle",n:1,t:"摸摸海龜",ic:"🐢"},
     {id:"or1",k:"or",n:1,t:"在模擬手術室把一位病人救回來",ic:"🏥"},{id:"pet",k:"pet",n:2,t:"讓寵物幫你撿 2 次東西",ic:"🐾"},{id:"wrong",k:"wrong",n:2,t:"錯題本裡答對 2 題",ic:"📕",need:()=>Object.keys(WRONG).length>=2}]};
 const DAILY_REWARD=2, DAILY_ALL=3;
 const todayKey=()=>{ const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
@@ -1017,7 +1049,7 @@ async function buildWorld(){
   /* ocean: GPU waves (several directional swells + shore-bound rollers), fresnel sky reflection,
      sun glitter, whitecaps on crests and a breaking-surf band around the beach */
   const WAVES=[[1,.12,.055,1.0],[.7,-.7,.08,1.3],[-.4,1,.13,1.9],[.9,.45,.21,2.6],[-.8,-.3,.34,3.4]]; // dx,dz,k,speed
-  const ISL=ISLAND_DEF.map((d,i)=>({...d,i,c:[new THREE.Vector3(0,0,0),new THREE.Vector3(0,0,-61),new THREE.Vector3(38.9,0,-34.6),new THREE.Vector3(-47.6,0,-27.5),new THREE.Vector3(59,0,15.7),new THREE.Vector3(-50.5,0,28.5),new THREE.Vector3(0,0,67),new THREE.Vector3(55,0,65)][i],R:[30,24,15,24,24,21,30,18][i],ring:[7.6,4.4,0,0,4.4,4.4,4.4,8.7][i],dring:[20.5,14.6,0,0,14.6,12.6,20.5,0][i],doff:[0,0,0,0,0,0,.5,0][i]}));   // doff:街區起始角度錯開半格,橋頭才不會正對一個街區
+  const ISL=ISLAND_DEF.map((d,i)=>({...d,i,c:[new THREE.Vector3(0,0,0),new THREE.Vector3(0,0,-61),new THREE.Vector3(38.9,0,-34.6),new THREE.Vector3(-47.6,0,-27.5),new THREE.Vector3(59,0,15.7),new THREE.Vector3(-50.5,0,28.5),new THREE.Vector3(0,0,67),new THREE.Vector3(55,0,65),new THREE.Vector3(100,0,85)][i],R:[30,24,15,24,24,21,30,18,24][i],ring:[7.6,4.4,0,0,4.4,4.4,4.4,8.7,4.6][i],dring:[20.5,14.6,0,0,14.6,12.6,20.5,0,0][i],doff:[0,0,0,0,0,0,.5,0,0][i]}));   // doff:街區起始角度錯開半格,橋頭才不會正對一個街區
   const ARCH_C=ISL.reduce((a,I)=>a.add(I.c),new THREE.Vector3()).multiplyScalar(1/ISL.length);
   const coastR=(x,z)=>{ let m=1e9; for(const I of ISL){ const d=Math.hypot(x-I.c.x,z-I.c.z)-I.R; if(d<m) m=d; } return 30+m; };
   const ISL_GLSL=ISL.map(I=>`{ vec2 cc=vec2(${I.c.x.toFixed(1)},${I.c.z.toFixed(1)}); float dd=length(p.xz-cc)-${I.R.toFixed(1)}; if(dd<m){ m=dd; nc=cc; } }`).join(" ");
@@ -1099,7 +1131,7 @@ async function buildWorld(){
     })}));
   plaza.rotation.x=-Math.PI/2; plaza.position.y=TOP+.03; plaza.receiveShadow=true; scene.add(plaza);
   for(const I of ISL.slice(1)){
-    const SIDE=[0,0xF0CBB8,0xEFCF9A,0xE6DCC8,0xF3D9B5,0xC9C3B8,0xE9D3B2,0xEFC9A8][I.i]||0xF1D5AE, TOPC=[0,0xFFF1EC,0xFFF5DC,0xFBFBF6,0xFFF8EC,0xF1F1EE,0xFDF6EA,0xFFF3E4][I.i]||0xFFFBF0;
+    const SIDE=[0,0xF0CBB8,0xEFCF9A,0xE6DCC8,0xF3D9B5,0xC9C3B8,0xE9D3B2,0xEFC9A8,0xD9C29A][I.i]||0xF1D5AE, TOPC=[0,0xFFF1EC,0xFFF5DC,0xFBFBF6,0xFFF8EC,0xF1F1EE,0xFDF6EA,0xFFF3E4,0xCFE6A2][I.i]||0xFFFBF0;
     const b=new THREE.Mesh(new THREE.CylinderGeometry(I.R,I.R+2.2,2.6,112),[SANDTX.mat(SIDE,I.R),M(TOPC),M(SIDE)]); b.position.set(I.c.x,TOP-1.3,I.c.z); b.receiveShadow=true; scene.add(b);
     const gr=new THREE.Mesh(new THREE.CircleGeometry(I.R-.6,112),SANDTX.mat(TOPC,I.R)); scene.add(SANDTX.wet(I.c,I.R,SIDE)); gr.rotation.x=-Math.PI/2; gr.position.set(I.c.x,TOP+.01,I.c.z); gr.receiveShadow=true; scene.add(gr); }
   /* every solid thing on the islands registers a circle here; route() walks around them */
@@ -1612,7 +1644,7 @@ async function buildWorld(){
   })();
   // bridges between every pair of islands
   const BH=3.0;
-  const BRIDGES=[[0,1],[0,2],[1,2],[0,3],[0,4],[0,5],[0,6],[4,7],[6,7]].map(([i,j])=>{ const A=ISL[i],B=ISL[j]; const dir=B.c.clone().sub(A.c).normalize(); const a=A.c.clone().addScaledVector(dir,A.R-1.6), b=B.c.clone().addScaledVector(dir,-(B.R-1.6)); const len=a.distanceTo(b); return {i,j,a,b,dir,len,h:Math.min(2.2,len*.12)}; });
+  const BRIDGES=[[0,1],[0,2],[1,2],[0,3],[0,4],[0,5],[0,6],[4,7],[6,7],[7,8]].map(([i,j])=>{ const A=ISL[i],B=ISL[j]; const dir=B.c.clone().sub(A.c).normalize(); const a=A.c.clone().addScaledVector(dir,A.R-1.6), b=B.c.clone().addScaledVector(dir,-(B.R-1.6)); const len=a.distanceTo(b); return {i,j,a,b,dir,len,h:Math.min(2.2,len*.12)}; });
   const bridgeT=(b,x,z)=>{ const abx=b.b.x-b.a.x, abz=b.b.z-b.a.z; return ((x-b.a.x)*abx+(z-b.a.z)*abz)/(abx*abx+abz*abz); };
   const segDist=(x,z,b)=>{ const t=Math.max(0,Math.min(1,bridgeT(b,x,z))); return Math.hypot(b.a.x+(b.b.x-b.a.x)*t-x,b.a.z+(b.b.z-b.a.z)*t-z); };
   const deckY=(t,h)=>TOP+.22+(h===undefined?BH:h)*Math.sin(Math.PI*Math.max(0,Math.min(1,t)));
@@ -2947,6 +2979,216 @@ async function buildWorld(){
       // 關東煮、茶葉蛋的熱氣
       steam.forEach(o=>{ const k=(tt*.45+o.ph)%1; o.s.position.set(o.x+Math.sin(tt+o.ph*6)*.06,1.75+k*1.1,o.z); o.s.scale.setScalar(.35+k*.6); o.s.material.opacity=.32*Math.sin(k*Math.PI); }); }
     return {I,g,tables,front,doorW,clerk,update,chairPos,SR}; })();
+  /* ================= 好麻吉農場島:中間一座大風車,外圈六畝田,再外圈是穀倉、筒倉、溫室、工具小屋、水井、雞舍、乳牛、蜂箱、拖拉機、乾草堆、堆肥箱、手推車、果樹 =================
+     田與每一樣擺設都登記成障礙物(OBS),小麻沿著風車外的 ring 繞、走到田的內側(靠風車那邊)播種、澆水、收成。 */
+  const FARM=(()=>{ const I=ISL.find(x=>x.farm); if(!I) return null;
+    const C=I.c, root=new THREE.Group(); root.position.set(C.x,TOP,C.z); scene.add(root);
+    const brg=BRIDGES.find(b=>b.i===I.i||b.j===I.i), bp=brg?(brg.i===I.i?brg.a:brg.b):C.clone().add(new THREE.Vector3(0,0,20));
+    const BA=Math.atan2(bp.x-C.x,bp.z-C.z), D=Math.PI/180;   // 橋頭方向(從 +z 量的角度)
+    const loc=(phi,r)=>new THREE.Vector3(Math.sin(phi)*r,0,Math.cos(phi)*r);
+    const put=(o,deg,r,face=Math.PI)=>{ const phi=BA+deg*D, p=loc(phi,r); o.position.set(p.x,0,p.z); o.rotation.y=phi+face; root.add(o); return o; };   // face=π:正面朝風車
+    const obs=(deg,r,rad,o)=>{ const p=loc(BA+deg*D,r); OBS.push({c:new THREE.Vector3(C.x+p.x,0,C.z+p.z),r:rad,o}); };
+    const wood=M(0xB9874F,{roughness:.85}), wood2=M(0x8A5A32,{roughness:.85}), white=M(0xF6F1E6,{roughness:.6}), red=M(0xB8332E,{roughness:.7}), redD=M(0x8E2420,{roughness:.7}),
+      stone=M(0xA9A39A,{roughness:.95,flatShading:true}), metal=M(0xBFC5CC,{metalness:.6,roughness:.35}), dark=M(0x2E2E30,{roughness:.6}), straw=M(0xE3C25C,{roughness:.95}),
+      G0=M(0x4E9A3A,{roughness:.8,flatShading:true}), G1=M(0x6DBB4A,{roughness:.8,flatShading:true}), G2=M(0x2F7A34,{roughness:.8,flatShading:true});
+    const mesh=(geo,m,x=0,y=0,z=0,par)=>{ const o=new THREE.Mesh(geo,m); o.position.set(x,y,z); if(par) par.add(o); return o; };
+    const box=(par,w,h,d,m,x,y,z)=>mesh(new THREE.BoxGeometry(w,h,d),m,x,y,z,par);
+    const sph=(par,r,m,x,y,z,sx=1,sy=1,sz=1)=>{ const o=mesh(new THREE.SphereGeometry(r,10,8),m,x,y,z,par); o.scale.set(sx,sy,sz); return o; };
+    const cyl=(par,r0,r1,h,m,x,y,z,seg=10)=>mesh(new THREE.CylinderGeometry(r0,r1,h,seg),m,x,y,z,par);
+    const cone=(par,r,h,m,x,y,z,seg=8)=>mesh(new THREE.ConeGeometry(r,h,seg),m,x,y,z,par);
+    const label=(t,w,h,bg,fg,fs)=>new THREE.MeshStandardMaterial({roughness:.7,map:tex(w,h,(c,W,H)=>{ c.fillStyle=bg; c.fillRect(0,0,W,H); c.strokeStyle="rgba(0,0,0,.25)"; c.lineWidth=6; c.strokeRect(3,3,W-6,H-6);
+      c.fillStyle=fg; c.font=font(800,fs); c.textAlign="center"; c.textBaseline="middle"; String(t).split("\n").forEach((l,i,a)=>c.fillText(l,W/2,H/2+(i-(a.length-1)/2)*fs*1.15)); })});
+    const emoT={}; const emo=(s)=>emoT[s]||(emoT[s]=tex(128,128,(c,w,h)=>{ c.font=`${Math.round(w*.7)}px "Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif`; c.textAlign="center"; c.textBaseline="middle"; c.fillText(s,w/2,h/2+w*.05); }));
+    const font=(w,sz)=>`${w} ${sz}px "Huninn","Noto Sans TC",sans-serif`;
+    const anim=[], plots=[], picks=[], PR0=11;   // anim:每一格畫面要動的東西
+    // ① 地面:風車四周的泥土圓環、通往每畝田與橋頭的泥土小路
+    { const dirtT=tex(256,256,(c,w,h)=>{ c.fillStyle="#B98A5C"; c.fillRect(0,0,w,h); for(let i=0;i<500;i++){ c.fillStyle=["#A97A4E","#C79A6A","#9E7046"][i%3]; c.fillRect(Math.random()*w,Math.random()*h,3,3); } }); dirtT.wrapS=dirtT.wrapT=THREE.RepeatWrapping; dirtT.repeat.set(4,4);
+      const dm=new THREE.MeshStandardMaterial({map:dirtT,roughness:1});
+      const ringM=new THREE.Mesh(new THREE.RingGeometry(3.2,6.4,64),dm); ringM.rotation.x=-Math.PI/2; ringM.position.y=.02; ringM.receiveShadow=true; root.add(ringM);
+      const strip=(deg,r0,r1,w)=>{ const p=new THREE.Mesh(new THREE.PlaneGeometry(w,r1-r0),dm); p.rotation.set(-Math.PI/2,0,-(BA+deg*D)); const m=loc(BA+deg*D,(r0+r1)/2); p.position.set(m.x,.021,m.z); p.receiveShadow=true; root.add(p); };
+      strip(0,6,22.6,2.4); for(let k=0;k<6;k++) strip(30+k*60,6,8.4,2.2); }
+    // ② 中央大風車(白色塔身、紅屋頂、四片會轉的帆;門朝橋頭)
+    const sails=new THREE.Group();
+    { const g=new THREE.Group(); put(g,0,0,0);
+      cyl(g,1.7,2.4,6.4,white,0,3.2,0,16); for(const y of [1.4,3.4,5.4]) cyl(g,2.42-y*.11,2.44-y*.11,.18,M(0xD9C9B0),0,y,0,16);
+      const roof=cone(g,2.15,2.0,M(0x8E3B2A,{roughness:.6}),0,7.4,0,16); roof.castShadow=true; sph(g,.25,M(0xD9A84E,{metalness:.6,roughness:.3}),0,8.5,0);
+      box(g,1.1,1.9,.2,wood2,0,.95,2.32); box(g,1.3,.12,.3,white,0,1.95,2.34);
+      for(const [a,y] of [[.0,3.6],[1.6,2.4],[-1.6,4.6]]){ const r=2.4-y*.11; const w0=box(g,.55,.7,.1,M(0x5C8FB8,{roughness:.2}),Math.sin(a)*r,y,Math.cos(a)*r); w0.rotation.y=a; }
+      const hub=cyl(g,.32,.32,.6,wood2,0,5.9,2.0,12); hub.rotation.x=Math.PI/2;
+      sails.position.set(0,5.9,2.35); g.add(sails);
+      const canvasM=M(0xFFF8EC,{roughness:.9,side:THREE.DoubleSide});
+      for(let k=0;k<4;k++){ const arm=new THREE.Group(); arm.rotation.z=k*Math.PI/2; sails.add(arm); box(arm,.16,4.4,.1,wood2,0,2.2,0);
+        const sail=box(arm,1.0,3.3,.04,canvasM,.6,2.6,-.03); for(let j=0;j<5;j++) box(arm,1.05,.05,.07,wood,.6,1.1+j*.75,0); }
+      g.userData.act="barn"; picks.push(g); }
+    OBS.push({c:new THREE.Vector3(C.x,0,C.z),r:3.1});
+    anim.push((dt,tt)=>{ sails.rotation.z-=dt*(ENV.raining()?1.4:.7); });
+    // ③ 六畝田:木框、田壟、每畝 6 株;田邊有號碼牌;澆過水泥土變深色;頭上的小圖示:💧 該澆水、✨ 可以收成
+    const furT=tex(256,256,(c,w,h)=>{ c.fillStyle="#FFFFFF"; c.fillRect(0,0,w,h); for(let i=0;i<4;i++){ const g=c.createLinearGradient(0,i*h/4,0,(i+1)*h/4); g.addColorStop(0,"#C8C8C8"); g.addColorStop(.5,"#FFFFFF"); g.addColorStop(1,"#B0B0B0"); c.fillStyle=g; c.fillRect(0,i*h/4,w,h/4); }
+      for(let i=0;i<300;i++){ c.fillStyle="rgba(0,0,0,.12)"; c.fillRect(Math.random()*w,Math.random()*h,3,2); } });
+    const SLOTS=[[-1.4,-.75],[0,-.75],[1.4,-.75],[-1.4,.75],[0,.75],[1.4,.75]];
+    for(let i=0;i<FARM_PLOTS;i++){ const deg=30+i*60, phi=BA+deg*D, g=new THREE.Group(); const p=loc(phi,PR0); g.position.set(p.x,0,p.z); g.rotation.y=phi; root.add(g);
+      const soilM=new THREE.MeshStandardMaterial({color:0x9C6B43,map:furT,roughness:1}); const soil=box(g,4.3,.26,3.3,soilM,0,.13,0); soil.receiveShadow=true;
+      for(const [w,d,x,z] of [[4.6,.16,0,1.72],[4.6,.16,0,-1.72],[.16,3.6,2.22,0],[.16,3.6,-2.22,0]]) box(g,w,.32,d,wood,x,.16,z);
+      const post=cyl(g,.05,.05,1.0,wood2,-2.0,.5,-1.95,6); const sg=box(g,.62,.42,.05,label(`第 ${i+1} 畝`,192,128,"#F6E7C8","#6B3E1E",48),-2.0,1.05,-1.98); sg.rotation.y=Math.PI;
+      const slots=SLOTS.map(([x,z])=>{ const s=new THREE.Group(); s.position.set(x,.26,z); g.add(s); return s; });
+      const icon=new THREE.Sprite(new THREE.SpriteMaterial({map:emo("💧"),transparent:true,depthWrite:false})); icon.scale.set(.9,.9,1); icon.position.set(0,2.4,0); icon.visible=false; g.add(icon);
+      g.userData.act="farm"; g.userData.plot=i; picks.push(g); OBS.push({c:new THREE.Vector3(C.x+p.x,0,C.z+p.z),r:2.95,o:g});
+      plots.push({g,soilM,slots,icon,phi,key:""}); }
+    // 稻草人(第 2、5 畝田的外側)
+    const crows=[];
+    for(const i of [1,4]){ const s=new THREE.Group(); s.position.set(0,.26,1.45); plots[i].g.add(s); cyl(s,.05,.05,2.2,wood2,0,1.1,0,6); const arm=cyl(s,.04,.04,1.6,wood2,0,1.55,0,6); arm.rotation.z=Math.PI/2;
+      const shirt=new THREE.MeshStandardMaterial({roughness:.9,map:tex(64,64,(c,w,h)=>{ c.fillStyle="#C8433A"; c.fillRect(0,0,w,h); c.fillStyle="rgba(30,40,90,.55)"; for(let k=0;k<4;k++){ c.fillRect(k*16,0,6,h); c.fillRect(0,k*16,w,6); } })});
+      box(s,.7,.75,.32,shirt,0,1.3,0); box(s,1.3,.22,.24,shirt,0,1.55,0); sph(s,.25,M(0xE8D3A3,{roughness:.95}),0,2.0,0);
+      for(const sx of [-1,1]) sph(s,.035,dark,sx*.09,2.05,.22); const hat=cyl(s,.5,.5,.04,straw,0,2.22,0,16); cone(s,.26,.32,straw,0,2.38,0,12);
+      for(let k=0;k<6;k++){ const st=cone(s,.03,.25,straw,(k%2?.7:-.7)+(k%3-1)*.04,1.55,(k-3)*.03,5); st.rotation.z=(k%2?-1:1)*Math.PI/2; } crows.push(s); }
+    anim.push((dt,tt)=>crows.forEach((s,k)=>s.rotation.z=Math.sin(tt*1.1+k*2)*.04));
+    // ④ 作物模型:stage 0 種子土堆、1 嫩芽、2 長大中(沒有果實)、3 成熟
+    const RED=M(0xE2463F,{roughness:.35}), STRAWB=M(0xE8304A,{roughness:.4}), ORNG=M(0xF28A1E,{roughness:.6}), YEL=M(0xF5D547,{roughness:.6}), GOLD=M(0xD9B84A,{roughness:.8}), BRN=M(0x5A3A1A,{roughness:.9});
+    const melT=tex(128,64,(c,w,h)=>{ c.fillStyle="#3F8F4E"; c.fillRect(0,0,w,h); c.fillStyle="#1F5A2A"; for(let k=0;k<8;k++){ c.beginPath(); for(let y=0;y<=h;y+=4) c.lineTo(k*w/8+Math.sin(y*.3)*3,y); c.lineTo(k*w/8+6,h); c.lineTo(k*w/8+6,0); c.fill(); } });
+    const MELON=new THREE.MeshStandardMaterial({map:melT,roughness:.4}), MYS=new THREE.MeshStandardMaterial({color:0xB57BFF,emissive:0x8A4BFF,emissiveIntensity:.6,roughness:.3}), MYG=M(0xFFD86B,{metalness:.6,roughness:.25,emissive:0xC99A10,emissiveIntensity:.4});
+    const mysT=[];
+    function crop(id,full){ const g=new THREE.Group();
+      switch(id){
+        case "tomato": cyl(g,.02,.02,1.2,wood2,.18,.6,0,5); sph(g,.32,G0,0,.42,0); sph(g,.26,G1,.15,.7,.05); sph(g,.25,G0,-.12,.76,-.08); sph(g,.2,G1,0,1.0,0);
+          if(full) for(const [x,y,z] of [[.25,.5,.2],[-.2,.62,.22],[.05,.85,.24],[.28,.82,-.1],[-.25,.4,-.15]]) sph(g,.09,RED,x,y,z); break;
+        case "straw": for(let k=0;k<5;k++) sph(g,.17,G1,Math.cos(k*1.26)*.16,.12,Math.sin(k*1.26)*.16,1,.45,1);
+          if(full) for(let k=0;k<5;k++){ const b=cone(g,.07,.14,STRAWB,Math.cos(k*1.26+.6)*.3,.09,Math.sin(k*1.26+.6)*.3,10); b.rotation.x=Math.PI; } break;
+        case "carrot": for(let k=0;k<7;k++){ const l=cone(g,.035,.6,G1,Math.cos(k)*.05,.32,Math.sin(k)*.05,5); l.rotation.set(Math.sin(k*2)*.35,0,Math.cos(k*2)*.35); }
+          if(full){ const t=cone(g,.1,.3,ORNG,0,.02,0,10); t.rotation.x=Math.PI; } break;
+        case "cabbage": for(let k=0;k<6;k++) sph(g,.24,G1,Math.cos(k*1.05)*.22,.12,Math.sin(k*1.05)*.22,1,.4,1);
+          if(full) sph(g,.27,M(0xBFE08E,{roughness:.6,flatShading:true}),0,.27,0); break;
+        case "corn": cyl(g,.04,.055,2.0,G0,0,1.0,0,6); for(let k=0;k<5;k++){ const l=box(g,.13,.02,.85,G1,Math.sin(k*2.4)*.3,.45+k*.3,Math.cos(k*2.4)*.3); l.rotation.set(-.45,k*2.4,0); }
+          cone(g,.1,.4,M(0xE6D28A),0,2.15,0,6);
+          if(full) for(const s of [-1,1]){ const cb=mesh(new THREE.CapsuleGeometry(.075,.26,4,8),YEL,s*.12,1.05+s*.12,.05,g); cb.rotation.z=s*.5; const hk=cone(g,.09,.32,G1,s*.12,1.0+s*.12,.05,6); hk.rotation.z=s*.5+Math.PI; } break;
+        case "rice": for(let k=0;k<9;k++){ const st=cyl(g,.012,.016,.9,full?GOLD:G1,Math.cos(k*.7)*.1,.45,Math.sin(k*.7)*.1,4); st.rotation.set(Math.sin(k*1.7)*.18,0,Math.cos(k*1.7)*.18);
+            if(full){ const hd=mesh(new THREE.CapsuleGeometry(.03,.2,3,6),GOLD,Math.cos(k*.7)*.1+Math.cos(k*1.7)*.12,.92,Math.sin(k*.7)*.1+Math.sin(k*1.7)*.12,g); hd.rotation.z=.9*Math.sign(Math.cos(k*1.7)||1); } } break;
+        case "sun": cyl(g,.035,.045,1.9,G0,0,.95,0,6); for(const s of [-1,1]) sph(g,.18,G1,s*.17,.8+s*.15,0,1,.25,.7);
+          if(full){ const hd=new THREE.Group(); hd.position.set(0,1.95,.08); hd.rotation.x=-.3; g.add(hd); const dsk=cyl(hd,.26,.26,.07,BRN,0,0,0,18); dsk.rotation.x=Math.PI/2;
+            for(let k=0;k<14;k++){ const a=k/14*Math.PI*2; const p=sph(hd,.11,YEL,Math.cos(a)*.36,Math.sin(a)*.36,0,1.6,.6,.25); p.rotation.z=a; } } else sph(g,.12,G1,0,1.95,0); break;
+        case "melon": for(let k=0;k<5;k++) sph(g,.2,G0,Math.cos(k*1.3)*.32,.06,Math.sin(k*1.3)*.32,1,.3,1);
+          if(full) sph(g,.32,MELON,0,.27,0,1.15,.85,1); break;
+        case "myst": { const st=cyl(g,.04,.05,1.0,M(0x6A4BA0),0,.5,0,6); st.rotation.z=.08; for(const s of [-1,1]) sph(g,.16,M(0x8A6BC8,{roughness:.7,flatShading:true}),s*.16,.45,0,1,.3,.7);
+          if(full){ const bud=sph(g,.26,MYS,0,1.15,0,1,1.25,1); const rg=mesh(new THREE.TorusGeometry(.3,.03,6,24),MYG,0,1.15,0,g); rg.rotation.x=Math.PI/2; mysT.push(bud); } break; }
+      }
+      return g; }
+    const seedMound=()=>{ const g=new THREE.Group(); sph(g,.14,M(0x6E4A2C,{roughness:1}),0,0,0,1,.35,1); return g; };
+    const sprout=()=>{ const g=new THREE.Group(); cyl(g,.012,.012,.18,G1,0,.09,0,4); for(const s of [-1,1]){ const l=sph(g,.07,G1,s*.06,.19,0,1,.3,.6); l.rotation.z=s*.4; } return g; };
+    // 依存檔重畫一畝田(只有階段或作物變了才重做模型)
+    function refresh(i){ const P=FARMD.plots[i], V=plots[i]; V.soilM.color.setHex(P&&P.w?0x5E3B22:0x9C6B43);
+      const key=P?P.c+":"+P.s:""; if(V.key!==key){ V.key=key; V.slots.forEach(s=>{ while(s.children.length) s.remove(s.children[0]); });
+        if(P){ V.slots.forEach((s,k)=>{ const o=P.s===0?seedMound():P.s===1?sprout():crop(P.c,P.s>=3); if(P.s===2) o.scale.setScalar(.6); o.rotation.y=k*1.9; if(P.s>=3&&P.c!=="myst") o.scale.multiplyScalar(.95+((k*37)%10)/50); shadowy(o); s.add(o); }); } }
+      const need=P&&P.s<3&&!P.w, ready=P&&P.s>=3; V.icon.visible=!!(need||ready); if(V.icon.visible){ V.icon.material.map=emo(ready?"✨":"💧"); V.icon.material.needsUpdate=true; } }
+    // 收成時從田裡升起來的東西(醫療用品畫出實物樣子,植物用圖示)
+    const pops=[];
+    function reveal(i,name,isMed){ const V=plots[i]; const t=tex(256,256,(c,w,h)=>{ const g=c.createRadialGradient(w/2,h/2,10,w/2,h/2,w/2); g.addColorStop(0,"rgba(255,246,200,.95)"); g.addColorStop(.6,"rgba(255,220,120,.45)"); g.addColorStop(1,"rgba(255,220,120,0)"); c.fillStyle=g; c.fillRect(0,0,w,h);
+        if(isMed&&window.PRODUCTS&&window.PRODUCTS.has(name)) window.PRODUCTS.draw(c,name,48,40,160,170); else { c.font=`150px "Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif`; c.textAlign="center"; c.textBaseline="middle"; c.fillText(farmIcon(name),w/2,h/2+8); } });
+      const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthWrite:false})); sp.scale.set(2.2,2.2,1); V.g.updateMatrixWorld(); sp.position.copy(V.g.localToWorld(new THREE.Vector3(0,1.2,0))); scene.add(sp); pops.push({sp,t:0}); }
+    // ⑤ 外圈的農場擺設
+    const deco=(deg,r,rad,build,face)=>{ const g=new THREE.Group(); build(g); put(g,deg,r,face); shadowy(g); obs(deg,r,rad,g); return g; };
+    // 歡迎看板
+    deco(32,15.4,.7,g=>{ for(const x of [-.8,.8]) cyl(g,.07,.08,1.8,wood2,x,.9,0,6); box(g,2.1,.9,.12,label("🌾 好麻吉農場\nMaFarm",512,220,"#FFF4DC","#5A3A1E",82),0,1.45,0); });
+    // 水井:石砌井圈、木頂、轆轤、水桶
+    deco(56,17.6,1.45,g=>{ const ring=mesh(new THREE.CylinderGeometry(1.0,1.08,.95,16,1,true),stone,0,.47,0,g); ring.material=stone; cyl(g,1.0,1.0,.06,M(0x9C968C),0,.95,0,16);
+      const wt=new THREE.Mesh(new THREE.CircleGeometry(.92,20),M(0x3C7FB0,{roughness:.1,metalness:.2})); wt.rotation.x=-Math.PI/2; wt.position.y=.55; g.add(wt);
+      for(const x of [-.95,.95]) box(g,.14,2.1,.14,wood2,x,1.05,0); const cr=cyl(g,.09,.09,2.0,wood,0,1.7,0,8); cr.rotation.z=Math.PI/2;
+      for(const s of [-1,1]){ const rp=box(g,1.5,.08,1.3,red,0,2.35,s*.42); rp.rotation.x=s*.55; }
+      const bk=cyl(g,.2,.16,.3,wood2,.5,1.0,.6,10); cyl(g,.006,.006,.7,M(0xE9D8B4),.5,1.45,.6,4); });
+    // 工具小屋:開放式前面,牆上掛鋤頭、鏟子、耙子、乾草叉,地上澆水壺、種子袋
+    const shed=deco(86,18.6,2.15,g=>{ box(g,2.8,2.2,.12,wood,0,1.1,-1.0); for(const x of [-1.4,1.4]) box(g,.12,2.2,2.0,wood,x,1.1,0); const rf=box(g,3.2,.12,2.5,redD,0,2.4,.05); rf.rotation.x=.18; box(g,2.8,.1,2.0,wood2,0,.05,0);
+      const tool=(x,head)=>{ const h=cyl(g,.03,.03,1.6,wood2,x,1.15,-.9,6); head(x); };
+      tool(-1.0,x=>box(g,.32,.2,.03,metal,x,1.95,-.88)); tool(-.5,x=>{ const s=box(g,.26,.34,.03,metal,x,.35,-.88); }); tool(0,x=>{ box(g,.4,.04,.04,metal,x,1.95,-.88); for(let k=0;k<6;k++) box(g,.02,.14,.02,metal,x-.17+k*.068,1.86,-.86); });
+      tool(.5,x=>{ for(let k=0;k<3;k++) box(g,.025,.36,.025,metal,x-.08+k*.08,2.05,-.88); });
+      const can=(x,z,col)=>{ const c0=cyl(g,.2,.22,.34,M(col,{roughness:.4}),x,.27,z,12); const sp=cyl(g,.03,.05,.45,M(col),x+.3,.36,z,6); sp.rotation.z=-1.0; const hd=mesh(new THREE.TorusGeometry(.14,.025,6,12,Math.PI),M(col),x,.45,z,g); };
+      can(.7,.2,0x3FA34D); can(.95,.55,0x3C8CD8);
+      for(let k=0;k<3;k++){ const sk=mesh(new RoundedBoxGeometry(.42,.55,.3,2,.08),M(0xC9A877,{roughness:1}),-.8+k*.42,.33,.45+(k%2)*.15,g); }
+      box(g,1.3,.28,.03,label("種子・農具",256,56,"#F6E7C8","#6B3E1E",36),-.4,.75,.62);
+    }); shed.userData.act="barn"; picks.push(shed);
+    // 手推車(裝著土)
+    deco(106,15.6,1.05,g=>{ const tr=mesh(new RoundedBoxGeometry(.9,.36,1.1,2,.06),M(0xC8433A,{roughness:.5}),0,.6,0,g); const dirt=box(g,.78,.06,.95,M(0x6E4A2C,{roughness:1}),0,.8,0);
+      const wh=cyl(g,.25,.25,.1,dark,0,.25,.75,14); wh.rotation.z=Math.PI/2; for(const x of [-.35,.35]){ const hd=cyl(g,.03,.03,1.1,wood2,x,.6,-.75,6); hd.rotation.x=1.2; box(g,.05,.4,.05,metal,x,.22,-.35); } });
+    // 溫室:玻璃牆、拱形玻璃屋頂,裡面長桌上一盆盆幼苗
+    const glassM=new THREE.MeshPhysicalMaterial({color:0xDFF4FF,transparent:true,opacity:.28,roughness:.05,side:THREE.DoubleSide,depthWrite:false});
+    const green=deco(128,18.6,3.15,g=>{ box(g,5.0,.2,3.6,M(0xD9D4CA),0,.1,0); for(const [w,d,x,z] of [[5,.04,0,1.8],[5,.04,0,-1.8],[.04,3.6,2.5,0],[.04,3.6,-2.5,0]]) box(g,w,1.9,d,glassM,x,1.15,z);
+      const rf=mesh(new THREE.CylinderGeometry(1.8,1.8,5,20,1,true,0,Math.PI),glassM,0,2.1,0,g); rf.rotation.z=Math.PI/2;
+      for(const x of [-2.5,-1.25,0,1.25,2.5]){ const ar=mesh(new THREE.TorusGeometry(1.8,.04,6,20,Math.PI),white,x,2.1,0,g); ar.rotation.y=Math.PI/2; for(const z of [-1.8,1.8]) box(g,.06,1.9,.06,white,x,1.15,z); }
+      for(const z of [-.8,.8]){ box(g,4.0,.08,.8,wood,0,.85,z); for(const x of [-1.5,-.75,0,.75,1.5]){ cyl(g,.13,.1,.2,M(0xC8693A),x,1.0,z,8); sph(g,.14,(x*4)%2?G1:G0,x,1.18,z); } }
+      box(g,1.0,1.7,.05,M(0xBFE3F0,{roughness:.1,transparent:true,opacity:.5}),0,1.05,1.82); }); green.userData.act="barn"; picks.push(green);
+    // 拖拉機(綠色,大後輪)
+    deco(156,16.2,2.15,g=>{ const gr=M(0x3E8E41,{roughness:.45}), yl=M(0xF2C94C,{roughness:.5}); box(g,1.2,.8,2.2,gr,0,1.0,.2); box(g,1.0,.6,1.2,gr,0,1.2,1.0); box(g,1.25,.1,.08,dark,0,1.1,1.62);
+      for(const x of [-.55,.55]) box(g,.06,1.3,.06,dark,x,2.0,-.5); box(g,1.3,.08,1.3,yl,0,2.65,-.3); box(g,.5,.15,.5,dark,0,1.5,-.5); cyl(g,.06,.06,.9,dark,.35,1.9,1.1,8);
+      for(const [x,z,r] of [[-.75,-.55,.75],[.75,-.55,.75],[-.6,1.25,.42],[.6,1.25,.42]]){ const w=cyl(g,r,r,.36,dark,x,r,z,18); w.rotation.z=Math.PI/2; const hb=cyl(g,r*.5,r*.5,.38,yl,x,r,z,12); hb.rotation.z=Math.PI/2; } },0);
+    // 紅色大穀倉(白色交叉門框、乾草閣樓窗)
+    const barn=deco(186,19.0,3.95,g=>{ box(g,6,3.4,4.6,red,0,1.7,0);
+      const sh=new THREE.Shape(); sh.moveTo(-3.15,0); sh.lineTo(0,1.9); sh.lineTo(3.15,0); sh.closePath(); for(const z of [2.3,-2.3]){ const gb=mesh(new THREE.ShapeGeometry(sh),red,0,3.4,z,g); if(z<0) gb.rotation.y=Math.PI; }
+      for(const s of [-1,1]){ const rp=box(g,3.65,.16,5.0,M(0x5A5F66,{roughness:.6}),s*1.55,4.35,0); rp.rotation.z=-s*.545; }
+      for(const x of [-.65,.65]){ box(g,1.25,2.4,.08,redD,x,1.2,2.33); box(g,1.25,.1,.1,white,x,2.4,2.36); box(g,1.25,.1,.1,white,x,.05,2.36); box(g,.1,2.4,.1,white,x-.62,1.2,2.36); box(g,.1,2.4,.1,white,x+.62,1.2,2.36);
+        const d1=box(g,.08,2.7,.1,white,x,1.2,2.37); d1.rotation.z=.48; const d2=box(g,.08,2.7,.1,white,x,1.2,2.37); d2.rotation.z=-.48; }
+      box(g,1.0,.9,.08,M(0x3A2418),0,3.9,2.33); box(g,1.1,.1,.1,white,0,4.4,2.36); for(let k=0;k<4;k++) box(g,.8,.08,.06,straw,(k%2-.5)*.2,3.55+k*.1,2.38);
+      box(g,2.6,.55,.08,label("好麻吉農場 穀倉",512,110,"#FFF4DC","#8E2420",62),0,2.95,2.35); });
+    barn.userData.act="barn"; picks.push(barn);
+    // 筒倉
+    deco(208,20.6,1.75,g=>{ cyl(g,1.35,1.35,6.2,metal,0,3.1,0,18); for(const y of [1,2.4,3.8,5.2]) cyl(g,1.38,1.38,.08,M(0x9AA1AA),0,y,0,18); const dm=mesh(new THREE.SphereGeometry(1.36,18,8,0,Math.PI*2,0,Math.PI/2),M(0xD9534F,{roughness:.5}),0,6.2,0,g);
+      for(let k=0;k<12;k++) box(g,.4,.05,.06,dark,0,.6+k*.45,1.38); for(const x of [-.2,.2]) box(g,.05,5.4,.06,dark,x,3.0,1.38); });
+    // 乾草堆:三個大圓捆 + 方塊草堆
+    deco(219,15.9,1.6,g=>{ const hayT=tex(128,128,(c,w,h)=>{ c.fillStyle="#E3C25C"; c.fillRect(0,0,w,h); c.strokeStyle="rgba(150,110,30,.5)"; for(let k=0;k<60;k++){ c.beginPath(); const x=Math.random()*w, y=Math.random()*h; c.moveTo(x,y); c.lineTo(x+8,y+3); c.stroke(); } }); const hm=new THREE.MeshStandardMaterial({map:hayT,roughness:1});
+      for(const [x,z] of [[-.7,.3],[.7,.3]]){ const b=cyl(g,.62,.62,1.0,hm,x,.62,z,16); b.rotation.x=Math.PI/2; } const b3=cyl(g,.62,.62,1.0,hm,0,1.72,.3,16); b3.rotation.x=Math.PI/2;
+      box(g,1.2,.5,.6,hm,0,.25,-.8); box(g,1.0,.5,.6,hm,.1,.75,-.8); });
+    // 雞舍 + 圍欄 + 四隻在啄米的雞
+    const hens=[];
+    deco(246,18.5,2.65,g=>{ box(g,1.6,1.2,1.3,M(0xF2E6C8,{roughness:.7}),0,.9,-1.0); for(const s of [-1,1]){ const rp=box(g,1.0,.08,1.6,red,s*.45,1.65,-1.0); rp.rotation.z=-s*.6; } box(g,.45,.5,.05,M(0x3A2418),0,.7,-.33);
+      for(let k=0;k<4;k++) cyl(g,.04,.04,1.0,wood2,(k%2?.5:-.5),.8,-1.6+(k>1?1.2:0),6);
+      const rmp=box(g,.4,.04,1.0,wood,0,.25,-.05); rmp.rotation.x=.45;
+      for(let k=0;k<16;k++){ const a=k/16*Math.PI*2; cyl(g,.04,.04,.8,wood,Math.cos(a)*2.15,.4,Math.sin(a)*2.15,6); }
+      for(const y of [.3,.65]){ const rl=mesh(new THREE.TorusGeometry(2.15,.025,4,48),wood,0,y,0,g); rl.rotation.x=Math.PI/2; }
+      const feed=new THREE.Mesh(new THREE.CircleGeometry(.5,12),M(0xE3C25C,{roughness:1})); feed.rotation.x=-Math.PI/2; feed.position.set(.3,.02,.7); g.add(feed);
+      [[0xFFFFFF,.9,.4],[0xC87B3A,-.2,1.2],[0xFFFFFF,-1.0,.3],[0x8A4A2A,.6,1.4]].forEach(([col,x,z],k)=>{ const h=new THREE.Group(); h.position.set(x,0,z); h.rotation.y=k*1.7; g.add(h);
+        sph(h,.22,M(col,{roughness:.8}),0,.36,0,1,.85,1.2); const hd=new THREE.Group(); hd.position.set(0,.55,.2); h.add(hd); sph(hd,.12,M(col,{roughness:.8}),0,0,0); const cm=box(hd,.03,.1,.12,M(0xE2463F),0,.12,0);
+        const bk=cone(hd,.04,.1,M(0xF2A62E),0,-.02,.14,6); bk.rotation.x=Math.PI/2; for(const sx of [-1,1]) sph(hd,.02,dark,sx*.07,.03,.08); for(const sx of [-1,1]) cyl(h,.015,.015,.2,M(0xF2A62E),sx*.07,.1,0,4);
+        const tl=cone(h,.1,.2,M(col,{roughness:.8}),0,.5,-.25,6); tl.rotation.x=-.6; hens.push({hd,ph:k*1.3}); }); });
+    anim.push((dt,tt)=>hens.forEach(H=>{ const k=(tt*1.3+H.ph)%3; H.hd.rotation.x=k<.5?Math.sin(k/.5*Math.PI)*.9:0; }));
+    // 堆肥箱
+    deco(266,15.4,1.15,g=>{ for(const [w,d,x,z] of [[1.4,.08,0,.66],[1.4,.08,0,-.66],[.08,1.4,.66,0],[.08,1.4,-.66,0]]) for(let k=0;k<3;k++) box(g,w,.18,d,wood,x,.15+k*.25,z);
+      box(g,1.25,.5,1.25,M(0x4A3020,{roughness:1}),0,.42,0); sph(g,.1,M(0xF28A1E),.2,.72,.1); sph(g,.12,G1,-.2,.7,-.2,1,.4,1); box(g,.5,.4,.04,label("堆肥",128,96,"#F6E7C8","#5A3A1E",44),0,.6,.71); });
+    // 乳牛 + 水槽
+    const cow={};
+    deco(289,18.6,2.25,g=>{ const spotT=tex(128,128,(c,w,h)=>{ c.fillStyle="#FAFAF6"; c.fillRect(0,0,w,h); c.fillStyle="#1E1E1E"; for(const [x,y,r] of [[30,40,22],[90,30,16],[70,90,26],[20,100,12],[110,100,14]]){ c.beginPath(); c.ellipse(x,y,r,r*.8,.5,0,Math.PI*2); c.fill(); } });
+      const cm=new THREE.MeshStandardMaterial({map:spotT,roughness:.8}); const body=mesh(new RoundedBoxGeometry(.85,.85,1.65,3,.18),cm,0,1.05,0,g);
+      for(const [x,z] of [[-.28,-.6],[.28,-.6],[-.28,.6],[.28,.6]]) cyl(g,.09,.08,.7,M(0xFAFAF6),x,.35,z,8); sph(g,.16,M(0xF3B6C2),0,.66,-.4,1,.6,1);
+      const hd=new THREE.Group(); hd.position.set(0,1.25,.95); g.add(hd); mesh(new RoundedBoxGeometry(.5,.5,.6,2,.12),cm,0,0,.1,hd); box(hd,.42,.26,.2,M(0xF3B6C2),0,-.12,.42);
+      for(const s of [-1,1]){ const hr=cone(hd,.04,.2,M(0xF4EBD0),s*.2,.3,0,6); hr.rotation.z=-s*.5; const ea=sph(hd,.1,M(0xFAFAF6),s*.32,.12,0,1,.5,.7); sph(hd,.035,dark,s*.14,.1,.36); }
+      const tl=cyl(g,.025,.02,.7,M(0xFAFAF6),0,.85,-.85,5); tl.rotation.x=.35; cow.hd=hd; cow.tl=tl;
+      const tr=box(g,1.4,.45,.6,wood2,1.3,.25,.4); box(g,1.25,.06,.45,M(0x3C7FB0,{roughness:.1}),1.3,.45,.4); });
+    anim.push((dt,tt)=>{ if(cow.hd){ const k=Math.sin(tt*.6); cow.hd.rotation.x=k>0?k*.55:0; cow.tl.rotation.z=Math.sin(tt*2.2)*.35; } });
+    // 蜂箱 ×3 + 繞著飛的蜜蜂
+    const bees=[];
+    deco(314,19.2,1.75,g=>{ [[-.8,0],[0,.25],[.8,0]].forEach(([x,z],k)=>{ box(g,.62,.3,.55,M(0x9C968C),x,.15,z); for(let j=0;j<3;j++) box(g,.6,.32,.5,M([0xF6E7C8,0xF2C94C,0xF6E7C8][j],{roughness:.7}),x,.46+j*.33,z); box(g,.72,.08,.62,white,x,1.46,z); box(g,.25,.04,.05,dark,x,.36,z+.26); });
+      const bm=M(0xF2C94C,{roughness:.5}); for(let k=0;k<10;k++){ const b=new THREE.Group(); sph(b,.06,bm,0,0,0,1,.8,1.3); box(b,.13,.02,.03,dark,0,0,0).rotation.y=0; const wg=sph(b,.05,new THREE.MeshBasicMaterial({color:0xFFFFFF,transparent:true,opacity:.6}),0,.05,0,1,.2,.8); g.add(b); bees.push({b,ph:k*.63,r:.6+(k%4)*.25,x:[-.8,0,.8][k%3]}); } });
+    anim.push((dt,tt)=>bees.forEach(B=>{ const a=tt*2.2+B.ph*3; B.b.position.set(B.x+Math.cos(a)*B.r,1.4+Math.sin(tt*3+B.ph)*.35,Math.sin(a)*B.r*.8); B.b.rotation.y=-a; }));
+    // 果樹:蘋果、柳丁、檸檬
+    const fruitTree=(deg,r,fm)=>deco(deg,r,1.35,g=>{ cyl(g,.18,.26,1.8,wood2,0,.9,0,8); sph(g,1.3,G0,0,2.5,0,1,.85,1); sph(g,.9,G2,.7,2.2,.3); sph(g,.85,G0,-.6,2.3,-.4);
+      for(let k=0;k<11;k++){ const a=k*2.3, y=2.0+((k*7)%5)*.22; sph(g,.12,fm,Math.cos(a)*1.15,y,Math.sin(a)*1.15); } });
+    fruitTree(334,17.8,RED); fruitTree(232,21.4,ORNG); fruitTree(70,21.8,YEL);
+    // ⑥ 島邊的木柵欄(橋頭留一個缺口)
+    { const n=64, gap=12*D, post=new THREE.InstancedMesh(new THREE.CylinderGeometry(.07,.08,1.0,6),wood2,n); let m=0; const q=new THREE.Object3D();
+      for(let k=0;k<n;k++){ const a=BA+gap+(k/(n-1))*(Math.PI*2-2*gap); const p=loc(a,I.R-1.0); q.position.set(p.x,.5,p.z); q.updateMatrix(); post.setMatrixAt(m++,q.matrix); } post.castShadow=true; root.add(post);
+      for(const y of [.4,.8]){ const rl=mesh(new THREE.TorusGeometry(I.R-1.0,.035,4,160,Math.PI*2-2*gap),wood,0,y,0,root); rl.rotation.set(Math.PI/2,0,Math.PI/2-BA+gap); } }
+    // 小麻站著工作的位置:田的內側(靠風車那邊)
+    const standOf=i=>{ const p=loc(plots[i].phi,PR0-3.85); return new THREE.Vector3(C.x+p.x,0,C.z+p.z); };
+    const plotC=i=>{ const p=loc(plots[i].phi,PR0); return new THREE.Vector3(C.x+p.x,0,C.z+p.z); };
+    const front=new THREE.Vector3(C.x,0,C.z).add(loc(BA,8.2));
+    for(let i=0;i<FARM_PLOTS;i++) refresh(i);
+    // 長大:有澆水才會長,每個階段長完就乾了要再澆;下雨天自動澆水;施肥快一倍
+    let saveT=0;
+    function grow(){ const now=Date.now(); let dirty=false; FARMD.plots.forEach((P,i)=>{ if(!P) return; const cr=FARM_BY[P.c]; if(!cr) return; if(!P.at) P.at=now;
+        if(P.s<3&&!P.w&&ENV.raining()){ P.w=true; dirty=true; refresh(i); }
+        if(P.s<3&&P.w){ const T=cr.sec/3*(P.f?.5:1); P.p=(P.p||0)+(now-P.at)/1000/T; if(P.p>=1){ P.s++; P.p=0; P.w=false; dirty=true; refresh(i); if(P.s===3&&islandAt(nurse.position)===I) toast(`✨ 第 ${i+1} 畝的${cr.id==="myst"?"神秘植物":cr.n}成熟了,可以收成囉!`); } }
+        P.at=now; });
+      if(dirty) farmSave(); }
+    function update(dt,tt){ anim.forEach(f=>f(dt,tt)); grow(); saveT+=dt; if(saveT>8){ saveT=0; if(FARMD.plots.some(P=>P&&P.w&&P.s<3)) farmSave(); }
+      plots.forEach((V,i)=>{ if(V.icon.visible) V.icon.position.y=2.4+Math.sin(tt*2.4+i)*.12; });
+      mysT.forEach(b=>{ if(b.parent) b.material.emissiveIntensity=.45+Math.sin(tt*3)*.3; });
+      for(let k=pops.length-1;k>=0;k--){ const o=pops[k]; o.t+=dt; o.sp.position.y+=dt*.9; o.sp.material.opacity=o.t<2?1:Math.max(0,1-(o.t-2)); if(o.t>3){ scene.remove(o.sp); o.sp.material.map.dispose(); pops.splice(k,1); } } }
+    return {I,root,picks,plots,refresh,reveal,update,standOf,plotC,front,BA}; })();
   const BEACH=(()=>{ const DEC=[], anim=[], castles=[], rings=[], boards=[], vb={net:null}, boats=[], hearts=[]; let MK={}; let seed=4242; const rnd=()=>{ seed=(seed*16807)%2147483647; return (seed-1)/2147483646; };
     const free=(I,x,z,gap,dg=2.2)=>BRIDGES.every(br=>segDist(x,z,br)>5.6)&&Object.values(D3).every(d=>Math.hypot(d.c.x-x,d.c.z-z)>PR+dg)&&trees.every(t=>!t.visible||Math.hypot(t.position.x-x,t.position.z-z)>2.8)&&!(I.room&&I.room.near(x,z))&&DEC.every(q=>Math.hypot(q.x-x,q.z-z)>gap)
       &&LOUNGERS.every(l=>Math.hypot(l.position.x-x,l.position.z-z)>3.5)&&Math.hypot(x-HUT.pos.x,z-HUT.pos.z)>9;
@@ -3068,7 +3310,7 @@ async function buildWorld(){
       // 原本的花圃、路燈、青苔石、長椅、野餐墊大多收進「佈置」選單,讓大家自己擺(小攤販已經拆掉,東西都搬進好麻吉超市)
       MK={bed,rocks,picnic,bench};
       ISL.forEach(I=>{ const [r0,r1]=range(I), ok=okI(I);
-        if(I.store) return;   // 好麻吉超市島:由 STORE 自己擺(超商、戶外座位、路燈)
+        if(I.store||I.farm) return;   // 好麻吉農場島由 FARM 自己擺;好麻吉超市島:由 STORE 自己擺(超商、戶外座位、路燈)
         { const sp=spot(I,r0,r1,3,2.2,ok); if(sp) put(bed(I.i),sp,.9+rnd()*.3); }
         { const sp=spot(I,r0,r1,4,2.4,ok); if(sp) put(lamp(),sp); } });
       // 蝴蝶(白天)與螢火蟲(晚上):繞著各島飛
@@ -3323,7 +3565,7 @@ async function buildWorld(){
   // 沙灘上（點了小麻會走過去的地方）的游標：藍色光球
   const WALK_CURSOR=`url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 44 44"><defs><radialGradient id="g" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#EBF7FF" stop-opacity="1"/><stop offset=".16" stop-color="#96D2FF" stop-opacity=".98"/><stop offset=".38" stop-color="#469BF5" stop-opacity=".7"/><stop offset=".62" stop-color="#3C8CF0" stop-opacity=".25"/><stop offset="1" stop-color="#3C8CF0" stop-opacity="0"/></radialGradient></defs><circle cx="22" cy="22" r="22" fill="url(#g)"/></svg>')}") 22 22, grab`;
   const pick=(e)=>{ const r=renderer.domElement.getBoundingClientRect(); ptr.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1); ray.setFromCamera(ptr,camera);
-    const hits=ray.intersectObjects([...clickables,...Object.values(D3).flatMap(d=>Object.values(d.books)),...Object.values(D3).filter(d=>d.shelf&&d.shelf.visible).map(d=>d.shelf),IV.g,STOOL.g,...LOUNGERS,...trees.filter(t=>t.visible),...LIFE.picks.filter(m=>m.visible),...BURIED.list.filter(m=>m.visible),...DRIFT.list.filter(m=>m.visible),...TURTLES.list.map(T=>T.g),...FALLEN.filter(m=>m.visible),...BEACH.castles,...(STORE?[STORE.g,...STORE.tables]:[]),...BEACH.rings,...BEACH.boards,...BEACH.boats,...BEACH.hearts,...(CARRY?[]:[]),...(BEACH.vb.net?[BEACH.vb.net]:[]),...(FOUNTAIN?[FOUNTAIN]:[]),...(ORB.g.visible?[ORB.core]:[]),...SIGNS,nurse],true); for(const h of hits){ if(h.object.isSprite && h.object.material.opacity<.4) continue; { let hid=false, q=h.object; while(q){ if(!q.visible){ hid=true; break; } q=q.parent; } if(hid) continue; } let o=h.object; while(o&&!o.userData.sys&&!o.userData.topic&&!o.userData.shelf&&!o.userData.iv&&!o.userData.stool&&!o.userData.lounger&&!o.userData.act&&!o.userData.orb&&!o.userData.nurseHit&&o.userData.isl===undefined) o=o.parent; if(o) return o; } return null; };
+    const hits=ray.intersectObjects([...clickables,...Object.values(D3).flatMap(d=>Object.values(d.books)),...Object.values(D3).filter(d=>d.shelf&&d.shelf.visible).map(d=>d.shelf),IV.g,STOOL.g,...LOUNGERS,...trees.filter(t=>t.visible),...LIFE.picks.filter(m=>m.visible),...BURIED.list.filter(m=>m.visible),...DRIFT.list.filter(m=>m.visible),...TURTLES.list.map(T=>T.g),...FALLEN.filter(m=>m.visible),...BEACH.castles,...(STORE?[STORE.g,...STORE.tables]:[]),...(FARM?FARM.picks:[]),...BEACH.rings,...BEACH.boards,...BEACH.boats,...BEACH.hearts,...(CARRY?[]:[]),...(BEACH.vb.net?[BEACH.vb.net]:[]),...(FOUNTAIN?[FOUNTAIN]:[]),...(ORB.g.visible?[ORB.core]:[]),...SIGNS,nurse],true); for(const h of hits){ if(h.object.isSprite && h.object.material.opacity<.4) continue; { let hid=false, q=h.object; while(q){ if(!q.visible){ hid=true; break; } q=q.parent; } if(hid) continue; } let o=h.object; while(o&&!o.userData.sys&&!o.userData.topic&&!o.userData.shelf&&!o.userData.iv&&!o.userData.stool&&!o.userData.lounger&&!o.userData.act&&!o.userData.orb&&!o.userData.nurseHit&&o.userData.isl===undefined) o=o.parent; if(o) return o; } return null; };
   renderer.domElement.addEventListener("pointerdown",e=>{ downAt=[e.clientX,e.clientY]; });
   renderer.domElement.addEventListener("pointerup",e=>{ $("tip3").hidden=true; if(!downAt) return; const moved=Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1]); downAt=null; if(moved>6) return;
     if(DECO.mode){ decoClick(e); return; }
@@ -3507,8 +3749,8 @@ async function buildWorld(){
     const halo=new THREE.Sprite(new THREE.SpriteMaterial({map:glow,transparent:true,depthWrite:false,depthTest:false,opacity:.5})); halo.scale.set(5.4,5.4,1); halo.renderOrder=19;
     const light=new THREE.PointLight(0x5AA8FF,.7,5,2);
     const g=new THREE.Group(); g.add(halo); g.add(core); g.add(light); g.visible=false; scene.add(g); core.userData.orb=true; return {g,core,halo,light,kind:null,obj:null,t:0}; })();
-  const ORB_TXT={iv:"點藍色光球:拉著點滴架走",stool:"點藍色光球:坐上椅子滑",lounge:"點藍色光球:戴上太陽眼鏡躺下休息",palm:"點藍色光球:搖樹叢",wish:"點藍色光球:丟硬幣許願,抽一題猜題",pick:"點藍色光球:撿起來",castle:"點藍色光球:蹲下來玩沙、蓋城堡",ring:"點藍色光球:拿救生圈去游泳",board:"點藍色光球:帶板子下海(衝浪板衝浪、長板划 SUP)",vball:"點藍色光球:打沙灘排球",boat:"點一下:坐小船、在船上釣魚",heart:"點一下:把愛心拔起來搬到別的地方",turtle:"點藍色光球:摸摸海龜",store:"點藍色光球:走進好麻吉超市",seat:"點藍色光球:坐到戶外座位吃東西"};
-  const HOVER_TXT={iv:"點一下:拉著點滴架走",stool:"點一下:坐上椅子滑",lounge:"點一下:戴太陽眼鏡躺下休息",palm:"點一下:搖樹叢,看會掉下什麼",wish:"點一下:丟硬幣許願,抽一題器官系統猜題",pick:"點一下:撿起來",castle:"點一下:蹲下來玩沙、蓋城堡",ring:"點一下:拿救生圈去海裡游泳",board:"點一下:帶板子下海(衝浪板衝浪、長板划 SUP)",vball:"點一下:打沙灘排球",boat:"點一下:坐小船、在船上釣魚(再點一次小船就上岸)",heart:"點一下:把愛心拔起來,再點沙灘放到新的位置",turtle:"點一下:摸摸海龜(海龜也會偷吃地上的垃圾喔)",store:"點一下:走進好麻吉超市,買醫療用品、零食、飲料、關東煮、茶葉蛋、酒和咖啡",seat:"點一下:坐到戶外座位,享用在超商買的東西"};
+  const ORB_TXT={farm:"點藍色光球:走到田邊種田",barn:"點藍色光球:看農場倉庫",iv:"點藍色光球:拉著點滴架走",stool:"點藍色光球:坐上椅子滑",lounge:"點藍色光球:戴上太陽眼鏡躺下休息",palm:"點藍色光球:搖樹叢",wish:"點藍色光球:丟硬幣許願,抽一題猜題",pick:"點藍色光球:撿起來",castle:"點藍色光球:蹲下來玩沙、蓋城堡",ring:"點藍色光球:拿救生圈去游泳",board:"點藍色光球:帶板子下海(衝浪板衝浪、長板划 SUP)",vball:"點藍色光球:打沙灘排球",boat:"點一下:坐小船、在船上釣魚",heart:"點一下:把愛心拔起來搬到別的地方",turtle:"點藍色光球:摸摸海龜",store:"點藍色光球:走進好麻吉超市",seat:"點藍色光球:坐到戶外座位吃東西"};
+  const HOVER_TXT={farm:"點一下:走到田邊種田(播種、澆水、施肥、收成)",barn:"點一下:看農場倉庫、種子袋與六畝田",iv:"點一下:拉著點滴架走",stool:"點一下:坐上椅子滑",lounge:"點一下:戴太陽眼鏡躺下休息",palm:"點一下:搖樹叢,看會掉下什麼",wish:"點一下:丟硬幣許願,抽一題器官系統猜題",pick:"點一下:撿起來",castle:"點一下:蹲下來玩沙、蓋城堡",ring:"點一下:拿救生圈去海裡游泳",board:"點一下:帶板子下海(衝浪板衝浪、長板划 SUP)",vball:"點一下:打沙灘排球",boat:"點一下:坐小船、在船上釣魚(再點一次小船就上岸)",heart:"點一下:把愛心拔起來,再點沙灘放到新的位置",turtle:"點一下:摸摸海龜(海龜也會偷吃地上的垃圾喔)",store:"點一下:走進好麻吉超市,買醫療用品、零食、飲料、關東煮、茶葉蛋、酒和咖啡",seat:"點一下:坐到戶外座位,享用在超商買的東西"};
   function showOrb(kind,obj,hover){ ORB.kind=kind; ORB.obj=obj; ORB.t=0; ORB.hover=!!hover; ORB.g.visible=true; $("hint").textContent=(hover?HOVER_TXT:ORB_TXT)[kind]||""; }
   function hideOrb(){ if(!ORB.g.visible) return; ORB.g.visible=false; ORB.kind=null; ORB.obj=null; ORB.hover=false; setHud(); }
   function orbTick(dt,tt){ if(!ORB.g.visible) return; ORB.t+=dt; const o=ORB.obj; const top=ORB.kind==="iv"?7.4:ORB.kind==="stool"?4.0:ORB.kind==="palm"?(o.userData.crown||5)+1.2:ORB.kind==="pick"?1.8:ORB.kind==="castle"?3.4:ORB.kind==="ring"?3.4:ORB.kind==="wish"?4.6:3.4;
@@ -3528,7 +3770,7 @@ async function buildWorld(){
   const STAR=tex(128,128,(c,w,h)=>{ const g2=c.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2); g2.addColorStop(0,"rgba(255,255,240,1)"); g2.addColorStop(.25,"rgba(255,230,140,.6)"); g2.addColorStop(1,"rgba(255,210,80,0)"); c.fillStyle=g2; c.fillRect(0,0,w,h);
     c.fillStyle="rgba(255,255,255,.95)"; c.beginPath(); const m=w/2; c.moveTo(m,4); c.quadraticCurveTo(m,m,w-4,m); c.quadraticCurveTo(m,m,m,h-4); c.quadraticCurveTo(m,m,4,m); c.quadraticCurveTo(m,m,m,4); c.fill(); });
   const BURIED=(()=>{ const list=[], coinM=M(0xFFD54A,{metalness:.6,roughness:.2,emissive:0xC99A10,emissiveIntensity:.55}), sandM=M(0xE9CF9C,{roughness:.95});
-    const okAt=(I,x,z)=>Object.values(D3).every(d=>Math.hypot(d.c.x-x,d.c.z-z)>PR+1.2)&&!(I.room&&I.room.near(x,z))&&trees.every(t=>!t.visible||Math.hypot(t.position.x-x,t.position.z-z)>2)&&Math.hypot(x-HUT.pos.x,z-HUT.pos.z)>6&&BRIDGES.every(br=>segDist(x,z,br)>3)&&(!I.store||OBS.every(o=>Math.hypot(o.c.x-x,o.c.z-z)>o.r+.4));
+    const okAt=(I,x,z)=>Object.values(D3).every(d=>Math.hypot(d.c.x-x,d.c.z-z)>PR+1.2)&&!(I.room&&I.room.near(x,z))&&trees.every(t=>!t.visible||Math.hypot(t.position.x-x,t.position.z-z)>2)&&Math.hypot(x-HUT.pos.x,z-HUT.pos.z)>6&&BRIDGES.every(br=>segDist(x,z,br)>3)&&(!(I.store||I.farm)||OBS.every(o=>Math.hypot(o.c.x-x,o.c.z-z)>o.r+.4));
     const spotOn=(I)=>{ for(let k=0;k<200;k++){ const a=Math.random()*Math.PI*2, r0=I.ring?I.ring+1.2:PR+2.5, r=r0+Math.random()*Math.max(1,I.R-1.8-r0); const x=I.c.x+Math.cos(a)*r, z=I.c.z+Math.sin(a)*r; if(okAt(I,x,z)) return new THREE.Vector3(x,TOP,z); } return null; };
     ISL.forEach(I=>{ for(let i=0;i<4;i++){ const p=spotOn(I); if(!p) continue; const g=new THREE.Group();
       const c=new THREE.Mesh(new THREE.CylinderGeometry(.26,.26,.06,18),coinM); c.rotation.set(Math.PI/2-.5,0,.3); c.position.set(0,.12,0); g.add(c);
@@ -3674,7 +3916,7 @@ async function buildWorld(){
   // 好麻吉超市:走到自動門前(門會打開、叮咚),店員揮手,打開商店
   function storeAt(){ if(!STORE) return; prep(); const p=STORE.front.clone(); viewIsl=STORE.I.i; faceCamera=false;
     route(pathTo(p),()=>{ nurse.quaternion.setFromAxisAngle(up0,Math.PI); mode="idle"; window.__openStore&&window.__openStore(); }); marker(p); }
-  function actOn(kind,obj){ if(kind==="store"){ storeAt(); return; } if(kind==="seat"){ seatAt(obj); return; } if(kind==="wish"){ wishAt(obj); return; } if(kind==="palm") shakePalm(obj); else if(kind==="pick") collect(obj); else if(kind==="castle") sandPlay(obj); else if(kind==="ring") takeRing(obj); else if(kind==="board") takeBoard(obj); else if(kind==="vball") vballPlay(obj); else if(kind==="boat") boatToggle(obj); else if(kind==="heart") liftHeart(obj); else if(kind==="turtle") petTurtle(obj); }
+  function actOn(kind,obj){ if(kind==="store"){ storeAt(); return; } if(kind==="farm"){ farmAt(obj.userData.plot); return; } if(kind==="barn"){ barnAt(obj); return; } if(kind==="seat"){ seatAt(obj); return; } if(kind==="wish"){ wishAt(obj); return; } if(kind==="palm") shakePalm(obj); else if(kind==="pick") collect(obj); else if(kind==="castle") sandPlay(obj); else if(kind==="ring") takeRing(obj); else if(kind==="board") takeBoard(obj); else if(kind==="vball") vballPlay(obj); else if(kind==="boat") boatToggle(obj); else if(kind==="heart") liftHeart(obj); else if(kind==="turtle") petTurtle(obj); }
   function petTurtle(g){ const T=TURTLES.list.find(x=>x.g===g); if(!T) return; const r=Math.hypot(g.position.x-T.I.c.x,g.position.z-T.I.c.z);
     if(r>T.I.R-.6){ toast("🐢 海龜正在海裡游泳,等牠上岸再來摸摸牠吧!"); return; }
     prep(); faceCamera=false; viewIsl=T.I.i; T.hold=true; T.happy=false; T.holdUntil=performance.now()+12000; T.food=null;
@@ -3787,14 +4029,14 @@ async function buildWorld(){
   function mkLitter(col,cup){ const m=cup?new THREE.Mesh(new THREE.CylinderGeometry(.16,.12,.4,12),M(col)):new THREE.Mesh(new THREE.IcosahedronGeometry(.22,0),M(col,{flatShading:true,roughness:.8})); if(cup){ m.rotation.z=Math.PI/2; } shadowy(m); return m; }
   let idleT=0, snackCD=30;
   // 吃零食、丟垃圾只在小麻沒事做的時候:在書庫(街區書櫃、看書、題目視窗)或模擬手術室(含恢復室、手術室附近)都不行
-  function snackOK(){ if(focus||bookEl||inHut||OFF||FISH||LOUNGE||SEAT||holdIV||onStool||SAND||danceT>0) return false; if(inSuite()||(ISL[3].room&&ISL[3].room.near(nurse.position.x,nurse.position.z))) return false;
+  function snackOK(){ if(focus||bookEl||inHut||OFF||FISH||LOUNGE||SEAT||FWORK||holdIV||onStool||SAND||danceT>0) return false; if(inSuite()||(ISL[3].room&&ISL[3].room.near(nurse.position.x,nurse.position.z))) return false;
     if(Object.values(D3).some(d=>Math.hypot(d.c.x-nurse.position.x,d.c.z-nurse.position.z)<PR+2.5)) return false;
     const op=document.getElementById("orPanel"), wp=document.getElementById("wishPanel"); if((op&&!op.hidden)||(wp&&!wp.hidden)) return false;
     if(document.querySelector(".modal,.about,.intro,.shelfmenu")||(typeof DECO!=="undefined"&&DECO.mode)) return false; return true; }
   function snackStop(){ if(!(BUSY&&BUSY.k==="snack")) return; const ud=nurse.userData; if(BUSY.food&&BUSY.food.parent) BUSY.food.parent.remove(BUSY.food); ud.head.rotation.x=0; BUSY=null; if(mode==="busy") mode="idle"; idleT=0; }
   function idleTick(dt,tt){ const ud=nurse.userData;
-    const free=mode==="idle"&&!walk&&!focus&&!inHut&&!OFF&&!holdIV&&!onStool&&!SAND&&!LOUNGE&&!SEAT&&!FISH&&!BUSY&&danceT<=0&&!(ISL[3].room&&ISL[3].room.near(nurse.position.x,nurse.position.z));
-    const selfManaged=holdIV||onStool||SAND||OFF||LOUNGE||SEAT||FISH||BOAT||CARRY;   // 這些活動自己會管工具
+    const free=mode==="idle"&&!walk&&!focus&&!inHut&&!OFF&&!holdIV&&!onStool&&!SAND&&!LOUNGE&&!SEAT&&!FWORK&&!FISH&&!BUSY&&danceT<=0&&!(ISL[3].room&&ISL[3].room.near(nurse.position.x,nurse.position.z));
+    const selfManaged=holdIV||onStool||SAND||OFF||LOUNGE||SEAT||FWORK||FISH||BOAT||CARRY;   // 這些活動自己會管工具
     const inRoom=ISL[3].room&&ISL[3].room.near(nurse.position.x,nurse.position.z);
     if(!selfManaged&&((BUSY&&BUSY.k==="snack")||danceT>0||inRoom)){ if(ud.ETT.visible) setTools(false); if(!free){ idleT=0; return; } }   // 吃零食、跳舞、在手術室裡:手上不拿氣管內管與 Trachway
     if(!free){ idleT=0; if(!ud.ETT.visible&&!BUSY&&!selfManaged&&danceT<=0&&!inRoom){ setTools(true); } return; }
@@ -3934,6 +4176,10 @@ async function buildWorld(){
       case "cookie": add(new THREE.CylinderGeometry(.16,.16,.05,16),M(c,{roughness:.9})).rotation.x=Math.PI/2; break;
       case "pudding": add(new THREE.CylinderGeometry(.09,.13,.16,16),M(c,{roughness:.3})); add(new THREE.CylinderGeometry(.09,.09,.03,16),M(0x7A3E12),0,.09); break;
       case "icebar": add(new THREE.BoxGeometry(.16,.3,.08),M(c,{roughness:.5}),0,.08); add(new THREE.BoxGeometry(.04,.16,.02),M(0xE8D2A6),0,-.13); break;
+      case "fruit": add(new THREE.SphereGeometry(.13,12,10),M(c,{roughness:.4})); add(new THREE.ConeGeometry(.04,.06,5),M(0x3F8F4E),0,.13); break;
+      case "carrot": add(new THREE.ConeGeometry(.07,.34,10),M(c)).rotation.x=Math.PI; add(new THREE.ConeGeometry(.05,.16,5),M(0x6DBB4A),0,.24); break;
+      case "corn": add(new THREE.CapsuleGeometry(.07,.24,4,10),M(c)); add(new THREE.ConeGeometry(.08,.24,6),M(0x9BCB6B),0,-.2).rotation.x=Math.PI; break;
+      case "melon": { const w=add(new THREE.CylinderGeometry(.2,.2,.08,12,1,false,0,Math.PI*.4),M(0xE8304A,{roughness:.5})); w.rotation.x=Math.PI/2; break; }
       case "cone": add(new THREE.ConeGeometry(.1,.26,12),M(0xD9A35A),0,-.1).rotation.x=Math.PI; add(new THREE.SphereGeometry(.12,12,10),M(c),0,.08); add(new THREE.ConeGeometry(.08,.14,12),M(c),0,.2); break;
       default: add(new THREE.SphereGeometry(.12,10,8),M(c)); }
     return g; }
@@ -3962,6 +4208,94 @@ async function buildWorld(){
         if(!TRAY.length) setTimeout(()=>{ if(SEAT===S&&!TRAY.length) toast("🧺 吃飽喝足了!垃圾都丟進門口的分類回收桶<small>(再點一次桌子或按「起身離開座位」)</small>"); },1600); } }
     else { ud.armR.sh.rotation.set(-1.1,0,.25); ud.armR.fore.rotation.x=-.45; ud.head.rotation.set(0,Math.sin(tt*.5)*.3,0); }
     ud.body.rotation.z=S.tip>0?Math.sin(tt*1.8)*Math.min(.09,.035*S.tip):0; }   // 喝了酒:身體輕輕晃
+  /* ================= 好麻吉農場:走到田的內側 → 打開這畝田的面板 → 播種/澆水/施肥/收成(小麻蹲下來做、拿澆水壺澆水) ================= */
+  let FWORK=null;
+  const farmGuest=()=>{ if(typeof NET!=="undefined"&&NET.role==="guest"){ toast("🏝️ 你在朋友的島上參觀:農場是主人的,看看就好喔"); return true; } return false; };
+  const FTOOL=(()=>{ const ud=nurse.userData, g=new THREE.Group(); g.visible=false; g.position.set(0,-.16,.1); ud.armR.hand.add(g);
+    const can=new THREE.Group(); g.add(can); { const m=M(0x3FA34D,{roughness:.4}); const b=new THREE.Mesh(new THREE.CylinderGeometry(.16,.18,.28,14),m); can.add(b);
+      const sp=new THREE.Mesh(new THREE.CylinderGeometry(.025,.04,.42,8),m); sp.position.set(0,.05,.26); sp.rotation.x=1.05; can.add(sp); const rose=new THREE.Mesh(new THREE.CylinderGeometry(.06,.035,.06,10),m); rose.position.set(0,.16,.44); rose.rotation.x=1.05; can.add(rose);
+      const hd=new THREE.Mesh(new THREE.TorusGeometry(.12,.022,6,14,Math.PI),m); hd.position.y=.16; hd.rotation.y=Math.PI/2; can.add(hd); can.userData.tip=new THREE.Object3D(); can.userData.tip.position.set(0,.18,.47); can.add(can.userData.tip); }
+    const trowel=new THREE.Group(); g.add(trowel); { const h=new THREE.Mesh(new THREE.CylinderGeometry(.03,.03,.22,8),M(0x8A5A32)); trowel.add(h); const bl=new THREE.Mesh(new THREE.ConeGeometry(.07,.22,4),M(0xBFC5CC,{metalness:.6,roughness:.3})); bl.position.y=-.2; bl.rotation.x=Math.PI; bl.scale.z=.3; trowel.add(bl); }
+    const basket=new THREE.Group(); g.add(basket); { const b=new THREE.Mesh(new THREE.CylinderGeometry(.22,.16,.2,12,1,true),M(0xC9A06A,{roughness:.9,side:THREE.DoubleSide})); b.position.y=-.12; basket.add(b); const hd=new THREE.Mesh(new THREE.TorusGeometry(.2,.02,6,14,Math.PI),M(0xA07A4A)); hd.position.y=-.04; basket.add(hd); basket.userData.fill=new THREE.Group(); basket.userData.fill.position.y=-.06; basket.add(basket.userData.fill); }
+    const sack=new THREE.Group(); g.add(sack); { const b=new THREE.Mesh(new RoundedBoxGeometry(.26,.32,.14,2,.05),M(0x6E8A3A,{roughness:.9})); b.position.y=-.1; sack.add(b); }
+    const drops=[]; for(let k=0;k<16;k++){ const d=new THREE.Mesh(new THREE.SphereGeometry(.045,6,5),new THREE.MeshBasicMaterial({color:0x8FD3FF,transparent:true,opacity:.85})); d.visible=false; scene.add(d); drops.push({d,v:new THREE.Vector3(),t:0}); }
+    const show=k=>{ g.visible=!!k; can.visible=k==="water"; trowel.visible=k==="plant"; basket.visible=k==="harvest"; sack.visible=k==="fert"; };
+    return {g,can,trowel,basket,sack,drops,show}; })();
+  const faceAt=(p)=>nurse.quaternion.setFromAxisAngle(up0,Math.atan2(p.x-nurse.position.x,p.z-nurse.position.z));
+  function farmAt(i){ if(!FARM||i==null) return; if(FWORK) return; if(farmGuest()) return; prep(); hideOrb(); snackStop(); danceT=0;
+    const pc=FARM.plotC(i), st=freeSpot(FARM.standOf(i),pc); viewIsl=FARM.I.i; faceCamera=false;
+    route(pathTo(st),()=>{ faceAt(pc); mode="idle"; farmPanel(i); }); marker(st); }
+  function barnAt(obj){ if(!FARM) return; if(farmGuest()) return; prep(); hideOrb(); snackStop(); danceT=0;
+    const wp=new THREE.Vector3(); obj.getWorldPosition(wp); wp.y=0; const st=besides({position:wp},Math.max(3.4,(OBS.find(o=>o.o===obj)||{r:2}).r+1.2)); viewIsl=FARM.I.i; faceCamera=false;
+    route(pathTo(st),()=>{ faceAt(wp); mode="idle"; barnPanel(); }); marker(st); }
+  // 神秘種子:一半機會是收集冊裡的醫療用品(常見的比較容易),一半是任何一種植物
+  function rollMyst(){ if(Math.random()<.55){ const all=COLLECT.filter(g=>g.med).flatMap(g=>g.items), W={1:6,2:3,3:1}; let tot=0; all.forEach(([,,r])=>tot+=W[r]||1); let x=Math.random()*tot;
+      for(const [n,,r] of all){ x-=W[r]||1; if(x<=0) return {n,med:true}; } return {n:all[0][0],med:true}; }
+    const p=MYST_PLANTS[Math.floor(Math.random()*MYST_PLANTS.length)]; return {n:p[0]}; }
+  const STAGE=["剛播下種子","發芽了","長大中","成熟了"];
+  function farmModal(html,bind){ const m=document.createElement("div"); m.className="about colbook shop store farm";
+    const close=()=>{ m.remove(); document.removeEventListener("keydown",onKey,true); }; const onKey=e=>{ if(e.key==="Escape"){ e.stopPropagation(); close(); } };
+    m.onclick=e=>{ if(e.target===m) close(); }; document.addEventListener("keydown",onKey,true);
+    const draw=()=>{ m.innerHTML=`<div class="box" role="dialog" aria-modal="true"><button class="x" type="button" aria-label="關閉">✕</button>${html()}</div>`; m.querySelector(".x").onclick=close; bind(m,close,draw); };
+    draw(); document.body.appendChild(m); return m; }
+  const seedBag=()=>{ const e=Object.entries(FARMD.seed).filter(([,v])=>v>0); return e.length?e.map(([id,v])=>{ const c=id==="fert"?FARM_FERT:FARM_BY[id]; return c?`${c.ic} ${c.n}${id==="fert"||id==="myst"?"":"種子"}×${v}`:""; }).join("、"):"空的"; };
+  const barnTxt=()=>{ const e=Object.entries(FARMD.barn).filter(([,v])=>v>0); return e.length?e.map(([n,v])=>`${farmIcon(n)} ${esc(n)}×${v}`).join("、"):"還沒有收成"; };
+  function farmPanel(i){ farmModal(()=>{ const P=FARMD.plots[i], cr=P&&FARM_BY[P.c]; let body;
+      if(!P){ const have=FARM_CROPS.filter(c=>(FARMD.seed[c.id]||0)>0);
+        body=`<p class="meta">這畝田是空的。選一種種子播下去(播種後要澆水才會長):</p>`+(have.length?`<div class="colgrid">${have.map(c=>`<button type="button" class="colit shopit food" data-plant="${c.id}"><span class="ic">${c.ic}</span><b>${c.n}${c.id==="myst"?"":"種子"}</b><small>有 ${FARMD.seed[c.id]} · 約 ${Math.round(c.sec/60)} 分鐘成熟</small></button>`).join("")}</div>`
+          :`<p class="tray empty">🌱 種子袋是空的。好麻吉超市的「🌱 種子・農資」有賣種子,神秘種子🔮 什麼都種得出來!</p><button type="button" class="eatgo" data-gostore>🏪 去好麻吉超市買種子</button>`); }
+      else { const pct=Math.min(100,Math.round((P.s+(P.s<3?P.p||0:0))/3*100)), nm=cr.id==="myst"?"🔮 神秘植物(長出來才知道是什麼)":`${cr.ic} ${cr.n}`;
+        body=`<p class="meta"><b>${nm}</b> · ${STAGE[P.s]}${P.f?" · 🪱 施過肥":""}</p><div class="fbar"><i style="width:${pct}%"></i></div>`;
+        if(P.s>=3) body+=`<p class="meta">✨ 成熟了,可以收成囉!</p><button type="button" class="eatgo" data-work="harvest">🧺 收成</button>`;
+        else { body+=`<p class="meta">${P.w?"💧 土是濕的,正在長大中(這個階段長完土會變乾,要再澆一次水)":"🏜️ 土乾了,要澆水才會繼續長"}</p><div class="fbtns">`+
+            `<button type="button" class="eatgo" data-work="water"${P.w?" disabled":""}>💧 澆水</button>`+
+            `<button type="button" class="eatgo" data-work="fert"${P.f||!(FARMD.seed.fert>0)?" disabled":""}>🪱 施肥(長得快一倍)${FARMD.seed.fert>0?` · 有 ${FARMD.seed.fert}`:" · 超市有賣"}</button>`+
+            `<button type="button" class="eatgo ghost" data-dig>🪏 鏟掉重種</button></div>`; } }
+      return `<h2>🌾 第 ${i+1} 畝田</h2>${body}<p class="meta snote">🎒 種子袋:${seedBag()}<br>🏚️ 農場倉庫:${barnTxt()}</p><button type="button" class="stab" data-barn>🏚️ 打開農場倉庫</button>`; },
+    (m,close,draw)=>{ m.querySelectorAll("[data-plant]").forEach(b=>b.onclick=()=>{ close(); farmWork(i,"plant",b.dataset.plant); });
+      m.querySelectorAll("[data-work]").forEach(b=>b.onclick=()=>{ close(); farmWork(i,b.dataset.work); });
+      const d=m.querySelector("[data-dig]"); if(d) d.onclick=()=>{ if(d.dataset.sure){ FARMD.plots[i]=null; farmSave(); FARM.refresh(i); poof(FARM.plotC(i).setY(TOP+.5)); draw(); } else { d.dataset.sure="1"; d.textContent="🪏 確定鏟掉?(種子不會退回)"; } };
+      const gs=m.querySelector("[data-gostore]"); if(gs) gs.onclick=()=>{ close(); storeAt(); };
+      m.querySelector("[data-barn]").onclick=()=>{ close(); barnPanel(); }; }); }
+  function barnPanel(){ farmModal(()=>{ const edible=Object.entries(FARMD.barn).filter(([n,v])=>v>0&&STORE_ITEM[n]);
+      const rows=FARMD.plots.map((P,k)=>{ const cr=P&&FARM_BY[P.c]; const st=!P?"空地":P.s>=3?"✨ 可以收成":P.w?`${STAGE[P.s]} · 💧`:`${STAGE[P.s]} · 🏜️ 要澆水`;
+        return `<button type="button" class="colit shopit food" data-goplot="${k}"><span class="ic">${P?(cr.id==="myst"?"🔮":cr.ic):"🟫"}</span><b>第 ${k+1} 畝</b><small>${st}</small></button>`; }).join("");
+      return `<h2>🏚️ 好麻吉農場倉庫</h2><p class="meta">點一畝田,小麻就走過去。</p><div class="colgrid">${rows}</div>
+        <h3 class="colh">🎒 種子袋</h3><p class="meta">${seedBag()}</p>
+        <h3 class="colh">🧺 收成</h3><p class="meta">${barnTxt()}</p>`+
+        (edible.length?`<p class="meta snote">自己種的蔬果可以拿到好麻吉超市的戶外座位吃:</p><div class="colgrid">${edible.map(([n,v])=>`<button type="button" class="colit shopit food" data-tray="${esc(n)}"><span class="ic">${farmIcon(n)}</span><b>${esc(n)}</b><small>有 ${v} · 放上托盤</small></button>`).join("")}</div>`:"")+
+        (TRAY.length?`<button type="button" class="eatgo" data-eat>🪑 托盤上有 ${TRAY.length} 樣,拿到戶外座位享用</button>`:"")+
+        `<p class="meta snote">神秘種子🔮 長出來的醫療用品直接放進收集冊;種子、肥料在好麻吉超市的「🌱 種子・農資」買。</p>`; },
+    (m,close,draw)=>{ m.querySelectorAll("[data-goplot]").forEach(b=>b.onclick=()=>{ close(); farmAt(+b.dataset.goplot); });
+      m.querySelectorAll("[data-tray]").forEach(b=>b.onclick=()=>{ const n=b.dataset.tray; if(!(FARMD.barn[n]>0)) return; if(TRAY.length>=12){ toast("🧺 托盤放不下了,先去戶外座位吃一些吧!"); return; } FARMD.barn[n]--; farmSave(); TRAY.push(n); draw(); });
+      const e=m.querySelector("[data-eat]"); if(e) e.onclick=()=>{ close(); goSeat(); }; }); }
+  function farmWork(i,kind,arg){ if(!FARM||FWORK) return; const P=FARMD.plots[i];
+    if(kind==="plant"&&(P||!(FARMD.seed[arg]>0))) return; if(kind==="water"&&(!P||P.w||P.s>=3)) return; if(kind==="fert"&&(!P||P.f||!(FARMD.seed.fert>0))) return; if(kind==="harvest"&&!(P&&P.s>=3)) return;
+    const pc=FARM.plotC(i); faceAt(pc); FWORK={i,kind,arg,t:0,dur:{water:2.8,plant:3.0,harvest:3.2,fert:2.6}[kind]||2.6,pc}; mode="farm"; setTools(false); FTOOL.show(kind); faceCamera=false;
+    if(kind==="harvest"){ const fl=FTOOL.basket.userData.fill; while(fl.children.length) fl.remove(fl.children[0]); } }
+  function farmEnd(){ const W=FWORK; FWORK=null; const ud=nurse.userData; FTOOL.show(null); FTOOL.drops.forEach(o=>o.d.visible=false);
+    ud.body.position.y=0; ud.body.rotation.set(0,0,0); ud.legs.forEach(l=>l.rotation.set(0,0,0)); ud.head.rotation.set(0,0,0);
+    ud.armR.sh.rotation.set(-.95,0,.12); ud.armR.fore.rotation.x=-.75; ud.armL.sh.rotation.set(-.85,0,-.12); ud.armL.fore.rotation.x=-.85; setTools(true); if(mode==="farm") mode="idle"; faceCamera=true; return W; }
+  function farmDone(W){ const i=W.i, now=Date.now(); let P=FARMD.plots[i];
+    if(W.kind==="plant"){ const cr=FARM_BY[W.arg]; FARMD.seed[W.arg]--; FARMD.plots[i]={c:W.arg,s:0,p:0,w:false,f:false,at:now,out:W.arg==="myst"?rollMyst():null}; dailyHit("farm");
+      toast(`🌱 第 ${i+1} 畝種下了${cr.id==="myst"?"🔮 神秘種子":cr.ic+" "+cr.n}<small>記得澆水,每長一個階段土會乾,要再澆一次</small>`); }
+    else if(W.kind==="water"){ P.w=true; P.at=now; toast(`💧 第 ${i+1} 畝澆好水了`); }
+    else if(W.kind==="fert"){ P.f=true; FARMD.seed.fert--; toast(`🪱 第 ${i+1} 畝施好肥了,會長得快一倍`); }
+    else if(W.kind==="harvest"){ const cr=FARM_BY[P.c]; FARMD.plots[i]=null; dailyHit("harvest");
+      if(cr.id==="myst"){ const o=P.out||rollMyst(); FARM.reveal(i,o.n,o.med); evFace="surprised"; evUntil=performance.now()+2600;
+        if(o.med){ colAdd(o.n); const it=COL_BY[o.n]; toast(`🔮 神秘種子長出了 ${it?it.ic:"🎁"} <b>${esc(o.n)}</b>!<small>已經放進收集冊</small>`); }
+        else { FARMD.barn[o.n]=(FARMD.barn[o.n]||0)+1; toast(`🔮 神秘種子長出了 ${farmIcon(o.n)} <b>${esc(o.n)}</b>!<small>放進農場倉庫了</small>`); } }
+      else { FARMD.barn[cr.n]=(FARMD.barn[cr.n]||0)+3; FARM.reveal(i,cr.n,false); evFace="laugh"; evUntil=performance.now()+2400; toast(`🧺 收成 ${cr.ic} ${cr.n} ×3!<small>放進農場倉庫${STORE_ITEM[cr.n]?",可以拿到好麻吉超市的戶外座位吃":""}</small>`); } }
+    farmSave(); FARM.refresh(i); }
+  function farmTick(dt,tt){ if(!FWORK) return; if(walk){ farmEnd(); return; } const W=FWORK, ud=nurse.userData; W.t+=dt; const k=W.t/W.dur;
+    if(W.kind==="water"){ ud.body.position.y=0; ud.armR.sh.rotation.set(-1.25,0,.18); ud.armR.fore.rotation.x=-.15; FTOOL.can.rotation.x=.25+Math.min(1,k*3)*.55; ud.head.rotation.x=.25;
+      const tip=FTOOL.can.userData.tip, tp=new THREE.Vector3(); tip.getWorldPosition(tp);
+      FTOOL.drops.forEach((o,n)=>{ if(!o.d.visible||o.d.position.y<TOP+.3){ if(k<.92&&Math.random()<.5){ o.d.visible=true; o.d.position.copy(tp); const dir=new THREE.Vector3(W.pc.x-tp.x,0,W.pc.z-tp.z).normalize(); o.v.set(dir.x*1.6+(Math.random()-.5)*.6,.4+Math.random()*.5,dir.z*1.6+(Math.random()-.5)*.6); } else o.d.visible=false; }
+        else { o.v.y-=9.8*dt; o.d.position.addScaledVector(o.v,dt); } }); }
+    else { const dip=Math.sin(Math.min(1,k*1.4)*Math.PI); ud.body.position.y=-.32*Math.min(1,k*5); ud.body.rotation.x=.38*Math.min(1,k*5); ud.legs[0].rotation.x=-.95*Math.min(1,k*5); if(ud.legs[1]) ud.legs[1].rotation.x=.35*Math.min(1,k*5);
+      ud.armR.sh.rotation.set(-.55-Math.abs(Math.sin(W.t*5))*.45,0,.12); ud.armR.fore.rotation.x=-.3; ud.armL.sh.rotation.set(-.6,0,-.2); ud.head.rotation.x=.35;
+      if(W.kind==="harvest"&&k>.5&&!W.filled){ W.filled=true; const cr=FARM_BY[(FARMD.plots[W.i]||{}).c]; const col=cr&&cr.eat?cr.eat[1]:cr&&cr.id==="myst"?0xB57BFF:0xE3C25C; for(let n=0;n<4;n++){ const f=new THREE.Mesh(new THREE.SphereGeometry(.07,8,6),M(col)); f.position.set((n%2-.5)*.12,0,(n>1?.06:-.06)); FTOOL.basket.userData.fill.add(f); } } }
+    if(W.t>=W.dur){ farmEnd(); farmDone(W); } }
   /* ================= 海邊釣魚 ================= */
   let FISH=null, FCATCH=null, FISHN=0;
   const FROD=(()=>{ const ud=nurse.userData; const rod=new THREE.Group(); rod.visible=false;
@@ -4257,7 +4591,7 @@ async function buildWorld(){
     if(I.room){ const asp=(stage.clientWidth||1)/(stage.clientHeight||1); const u=new THREE.Vector3(Math.sin(I.room.yaw),0,Math.cos(I.room.yaw)); const run=document.body.classList.contains("or-run"); const hgt=asp<1?(run?62:44):(run?34:25); return {pos:I.c.clone().addScaledVector(u,asp<1?(run?10:7):(run?12:9)).add(new THREE.Vector3(0,hgt,0)), tgt:I.c.clone().addScaledVector(u,asp<1?1.5:.8).add(new THREE.Vector3(0,1.5,0))}; } const w=stage.clientWidth||1,h=stage.clientHeight||1, asp=w/h; const fov=(asp<1?58:46)*Math.PI/180;
     const hf=2*Math.atan(Math.tan(fov/2)*asp); const dist=asp<1?Math.max(50*q,(I.R+1)/Math.tan(hf/2)):Math.max(66*q, (I.R+8)/Math.tan(hf/2)); const pitch=(asp<1?52:34)*Math.PI/180;
     return {pos:new THREE.Vector3(0,Math.sin(pitch),Math.cos(pitch)).multiplyScalar(dist).add(new THREE.Vector3(0,0,4*q)).add(I.c), tgt:new THREE.Vector3(0,asp<1?-1:1,(asp<1?4:3)*q).add(I.c)}; }
-  function islandFront(I){ if(I.store&&STORE) return STORE.front.clone(); if(I.room) return (NET.role==="guest"?I.room.station2:I.room.station).clone(); if(I.i===0) return HUT.front.clone(); if(I.ring) return I.c.clone().add(new THREE.Vector3(0,0,I.ring+3.6)); const d=D3[I.sids[0]]; return I.c.clone().addScaledVector(d?d.u:new THREE.Vector3(0,0,1),-(PR+2.2)); }
+  function islandFront(I){ if(I.store&&STORE) return STORE.front.clone(); if(I.farm&&FARM) return FARM.front.clone(); if(I.room) return (NET.role==="guest"?I.room.station2:I.room.station).clone(); if(I.i===0) return HUT.front.clone(); if(I.ring) return I.c.clone().add(new THREE.Vector3(0,0,I.ring+3.6)); const d=D3[I.sids[0]]; return I.c.clone().addScaledVector(d?d.u:new THREE.Vector3(0,0,1),-(PR+2.2)); }
   let chase=null;
   function jumpOffDuty(){ if(!OFF) return; const v=OFF.v; if(v) v.visible=false; if(OFF.x&&OFF.x.v2) OFF.x.v2.visible=false; ENV.taken=null; const ud=nurse.userData; ud.setOutfit("scrub"); nurse.quaternion.identity(); ud.body.position.y=0; ud.body.rotation.set(0,0,0); ud.head.rotation.set(0,0,0);
     ud.legs.forEach(l=>l.rotation.set(0,0,0)); ud.armR.sh.rotation.set(-.95,0,.12); ud.armR.fore.rotation.x=-.75; ud.armL.sh.rotation.set(-.85,0,-.12); ud.armL.fore.rotation.x=-.85; OFF=null; setHud(); }
@@ -4332,7 +4666,7 @@ async function buildWorld(){
       if(!walk && !focus && !inHut && mode==="idle"){ wanderT-=dt; if(wanderT<=0){ wanderT=1.5+Math.random()*2.5; let p=null; const WI=islandAt(nurse.position); for(let i=0;i<30&&!p;i++){ const a=Math.random()*Math.PI*2, r0=WI.ring?WI.ring+.5:PR+1.5, r=r0+Math.random()*(WI.R-2.5-r0); const x=WI.c.x+Math.cos(a)*r, z=WI.c.z+Math.sin(a)*r; if(Object.values(D3).every(d=>Math.hypot(d.c.x-x,d.c.z-z)>PR+.6)&&freeAt(x,z)) p=new THREE.Vector3(x,0,z); }
         if(p){ const a=nurse.position, ab=new THREE.Vector3(p.x-a.x,0,p.z-a.z); const k=Math.max(0,Math.min(1,-(a.x*ab.x+a.z*ab.z)/(ab.lengthSq()||1))); const pts=pathTo(p); faceCamera=false; route(pts,()=>{ mode="idle"; faceCamera=true; }); } } } }
     { const t=holdIV?"🩺 放下點滴架":onStool?"🪑 離開椅子":LOUNGE?"🏖️ 起身":SEAT?"🪑 起身離開座位":SAND?"🏖️ 不玩沙了":FISH&&FISH.phase!=="walk"?"🎣 收竿":""; const b=$("useExit"); if(b.dataset.t!==t){ b.dataset.t=t; b.textContent=t; b.hidden=!t; } }
-    offTick(rdt,tt); PET.tick(rdt,tt); fishTick(rdt,tt); loungeTick(rdt,tt); seatTick(rdt,tt); orbTick(rdt,tt); if(STORE){ let who=[nurse.position]; try{ for(const R of REMOTE.values()) if(R.g.visible) who.push(R.g.position); }catch(e){} STORE.update(rdt,tt,who,!!document.querySelector(".about.store"),SEAT&&SEAT.t); } busyTick(rdt,tt); sandTick(rdt,tt); BEACH.update(dt,tt); faceAuto(); ud.faceTick(rdt);
+    offTick(rdt,tt); PET.tick(rdt,tt); fishTick(rdt,tt); loungeTick(rdt,tt); seatTick(rdt,tt); farmTick(rdt,tt); if(FARM) FARM.update(rdt,tt); orbTick(rdt,tt); if(STORE){ let who=[nurse.position]; try{ for(const R of REMOTE.values()) if(R.g.visible) who.push(R.g.position); }catch(e){} STORE.update(rdt,tt,who,!!document.querySelector(".about.store"),SEAT&&SEAT.t); } busyTick(rdt,tt); sandTick(rdt,tt); BEACH.update(dt,tt); faceAuto(); ud.faceTick(rdt);
     if(danceT>0){ danceT-=rdt; if(walk||OFF) danceT=0;
       if(danceT>0){ const ph=tt*7, k=1-danceT/5.5; ud.body.position.y=Math.abs(Math.sin(ph))*.32; ud.body.rotation.z=Math.sin(ph*.5)*.2; ud.body.rotation.y=k*Math.PI*4;
         if(holdIV){ ud.armL.sh.rotation.set(-.95,0,-.32); ud.armL.fore.rotation.x=-.45; ud.armR.sh.rotation.set(-2.7+Math.sin(ph)*.45,0,-.55); ud.armR.fore.rotation.x=-.3;   // 左手抓著點滴架一起轉,右手揮舞
@@ -4344,7 +4678,7 @@ async function buildWorld(){
     for(let i=NOTES.length-1;i>=0;i--){ const n=NOTES[i]; n.userData.t+=rdt; n.position.y+=rdt*1.4; n.position.x+=Math.sin(n.userData.t*4)*rdt*.6; n.material.opacity=Math.max(0,1-n.userData.t/2.2); if(n.userData.t>2.2){ scene.remove(n); NOTES.splice(i,1); } }
     OR.tick(rdt,tt); netTick(rdt); { const su=inSuite(); if(leavingOR&&!su) leavingOR=false; if(document.body.classList.contains("in-suite")!==su) document.body.classList.toggle("in-suite",su); } idleTick(rdt,tt); BURIED.update(tt); DRIFT.update(tt); TURTLES.update(rdt,tt); boatTick(rdt,tt); carryTick(rdt,tt);
     { const want=BOAT?1.0:inHut&&!OFF?1.05:(ISL[3].room&&ISL[3].room.near(nurse.position.x,nurse.position.z)&&!OFF)?.95:NS; const s=nurse.scale.x+(want-nurse.scale.x)*Math.min(1,dt*2.2); nurse.scale.setScalar(s); }
-    { const u=ud.umb; const open=ENV.raining()&&!inHut&&!OFF&&!LOUNGE&&!SEAT; const cs=u.scale.x+((open?1:0)-u.scale.x)*Math.min(1,dt*5); u.scale.set(cs,cs,cs); u.visible=cs>.02; }
+    { const u=ud.umb; const open=ENV.raining()&&!inHut&&!OFF&&!LOUNGE&&!SEAT&&!FWORK; const cs=u.scale.x+((open?1:0)-u.scale.x)*Math.min(1,dt*5); u.scale.set(cs,cs,cs); u.visible=cs>.02; }
     LIFE.update(dt,tt); SOUND.update(dt);
     if(focus){ const A=camera.position, B=nurse.position, C=D3[focus].c; trees.forEach(t=>{ if(!t.userData.keep) t.userData.keep=t.visible; if(!t.userData.keep) return; const P=t.position;
         const seg=(Q)=>{ const abx=Q.x-A.x, abz=Q.z-A.z, L2=abx*abx+abz*abz||1; const k=Math.max(0,Math.min(1,((P.x-A.x)*abx+(P.z-A.z)*abz)/L2)); return Math.hypot(A.x+abx*k-P.x,A.z+abz*k-P.z); };
@@ -4567,7 +4901,7 @@ async function buildWorld(){
     _orLook:(cx,cy,cz,tx,ty,tz)=>{ const a=OR.toW(cx,cz), b=OR.toW(tx,tz); camTween=null; controls.enabled=false; camera.position.set(a.x,TOP+cy,a.z); controls.target.set(b.x,TOP+ty,b.z); controls.update(); },
     _walkP:()=>walk&&walk.P?walk.P.map(q=>[+q.x.toFixed(2),+q.z.toFixed(2)]):null,
     _exits:()=>ISL.map(I=>{ const O=outer(I); return O?[+O.a.toFixed(2),+O.rW.toFixed(1),O.I.i]:null; }), _br:()=>BRIDGES.map(b=>[b.a.x,b.a.z,b.b.x,b.b.z]), _off:()=>OFF&&{phase:OFF.phase,kind:OFF.kind}, _isl:()=>ISL.map(I=>[I.c.x,I.c.z,I.R]), _goIsl:(i)=>{ const I=ISL[i]; nurse.position.set(I.c.x+(I.ring?I.ring+2:PR+3),TOP,I.c.z); },
-    _pet:(i)=>petTurtle(TURTLES.list[i||0].g), _turtles:()=>TURTLES.list, _snk:()=>snorkelFind(), _gull:()=>LIFE.gullNow(), _clipCheck:()=>clipCheck(), takeOut, setPet:(cfg)=>{ PET.set(cfg); }, petPat:()=>PET.pat(), _petPos:()=>PET.P.g?[+PET.P.g.position.x.toFixed(2),+PET.P.g.position.z.toFixed(2)]:null, _petJob:()=>!!PET.P.job, _staffPos:()=>ISL[3].room.staffPos(), _dev:(n)=>IV.has(n), _holdIV:()=>holdIV, _onStool:()=>onStool, _perf:()=>{ const st={mesh:0,vis:0,cast:0,inst:0}; scene.traverseVisible(o=>{ if(o.isMesh){ st.vis++; if(o.castShadow) st.cast++; if(o.isInstancedMesh) st.inst++; } }); scene.traverse(o=>{ if(o.isMesh) st.mesh++; }); return {...st,calls:renderer.info.render.calls,tris:renderer.info.render.triangles,pr:renderer.getPixelRatio(),geo:renderer.info.memory.geometries,tex:renderer.info.memory.textures}; }, _store:()=>STORE&&{c:[STORE.I.c.x,STORE.I.c.z],top:TOP,front:[STORE.front.x,STORE.front.z],tables:STORE.tables.map(t=>[+t.position.x.toFixed(1),+t.position.z.toFixed(1)])}, _shop:()=>storeAt(), _seat:(i)=>seatAt(STORE.tables[i||0]), _seatOn:()=>!!SEAT, _tray:()=>[...TRAY], goSeat:()=>goSeat(), _solid:(x,z,px,pz)=>{ const q={x,z}; solidPush(q,{x:px,z:pz}); return [+q.x.toFixed(2),+q.z.toFixed(2)]; }, _gulls:()=>LIFE.gulls, _fallen:()=>FALLEN, _bonus:()=>window.__coins(),
+    _pet:(i)=>petTurtle(TURTLES.list[i||0].g), _turtles:()=>TURTLES.list, _snk:()=>snorkelFind(), _gull:()=>LIFE.gullNow(), _clipCheck:()=>clipCheck(), _farm:()=>FARM&&{c:[FARM.I.c.x,FARM.I.c.z],ba:FARM.BA,top:TOP,plots:FARMD.plots,stand:[0,1,2,3,4,5].map(i=>{ const p=FARM.standOf(i); return [p.x,p.z]; }),pc:[0,1,2,3,4,5].map(i=>{ const p=FARM.plotC(i); return [p.x,p.z]; })}, farmAt, farmWork, barnPanel, _farmSet:(d)=>{ if(d.seed) FARMD.seed=d.seed; if(d.plots) FARMD.plots=d.plots; if(d.barn) FARMD.barn=d.barn; farmSave(); if(FARM) for(let i=0;i<FARM_PLOTS;i++) FARM.refresh(i); }, _fwork:()=>FWORK&&{k:FWORK.kind,t:FWORK.t}, takeOut, setPet:(cfg)=>{ PET.set(cfg); }, petPat:()=>PET.pat(), _petPos:()=>PET.P.g?[+PET.P.g.position.x.toFixed(2),+PET.P.g.position.z.toFixed(2)]:null, _petJob:()=>!!PET.P.job, _staffPos:()=>ISL[3].room.staffPos(), _dev:(n)=>IV.has(n), _holdIV:()=>holdIV, _onStool:()=>onStool, _perf:()=>{ const st={mesh:0,vis:0,cast:0,inst:0}; scene.traverseVisible(o=>{ if(o.isMesh){ st.vis++; if(o.castShadow) st.cast++; if(o.isInstancedMesh) st.inst++; } }); scene.traverse(o=>{ if(o.isMesh) st.mesh++; }); return {...st,calls:renderer.info.render.calls,tris:renderer.info.render.triangles,pr:renderer.getPixelRatio(),geo:renderer.info.memory.geometries,tex:renderer.info.memory.textures}; }, _store:()=>STORE&&{c:[STORE.I.c.x,STORE.I.c.z],top:TOP,front:[STORE.front.x,STORE.front.z],tables:STORE.tables.map(t=>[+t.position.x.toFixed(1),+t.position.z.toFixed(1)])}, _shop:()=>storeAt(), _seat:(i)=>seatAt(STORE.tables[i||0]), _seatOn:()=>!!SEAT, _tray:()=>[...TRAY], goSeat:()=>goSeat(), _solid:(x,z,px,pz)=>{ const q={x,z}; solidPush(q,{x:px,z:pz}); return [+q.x.toFixed(2),+q.z.toFixed(2)]; }, _gulls:()=>LIFE.gulls, _fallen:()=>FALLEN, _bonus:()=>window.__coins(),
     _dropLitter:()=>{ const lit=mkLitter(0xE46F8E,false); lit.position.set(nurse.position.x+2,TOP+.3,nurse.position.z+1); lit.userData={v:new THREE.Vector3(),t:0,act:"pick",item:"垃圾",fallen:true,rest:true,age:20}; scene.add(lit); FALLEN.push(lit); return lit; },
     offStart:(k)=>{ const was=SNORKEL; SNORKEL=k==="snorkel"; offStart(k==="snorkel"?"free":k); if(SNORKEL&&!was&&OFF) toast("🤿 戴上面鏡去浮潛!在海裡游一游,會撿到金幣、垃圾、漂流瓶題目或各種收藏品"); setHud(); }, offEnd:()=>offEnd(), fishStart:()=>fishStart(), fishEnd:()=>fishEnd(), _approach:(k)=>approach(k,k==="iv"?IV.g:k==="stool"?STOOL.g:LOUNGERS[0]), _obsAll:()=>OBST().filter(o=>!o.room&&o.r>.5).map(o=>[+o.c.x.toFixed(2),+o.c.z.toFixed(2),+o.r.toFixed(2)]), _obs:()=>OBS.map(o=>[+o.c.x.toFixed(1),+o.c.z.toFixed(1),+o.r.toFixed(2)]), _act:(k,i)=>actOn(k,k==="wish"?FOUNTAIN:k==="palm"?trees.filter(t=>t.visible)[i||0]:k==="pick"?LIFE.picks[i||0]:k==="castle"?BEACH.castles[i||0]:BEACH.rings[i||0]), _trees:()=>{ const c={}; trees.forEach(t=>{ const k=islandAt(t.position).i+(t.visible?"":"h"); c[k]=(c[k]||0)+1; }); return c; }, _busy:()=>[!!BUSY,!!SAND,!!RINGPOST,FALLEN.length,OFF&&OFF.ring], _useOrb:()=>useOrb(), _act2:(k)=>{ if(k==="boat") boatToggle(BEACH.boats[0]); if(k==="heart") liftHeart(BEACH.hearts[0]); }, _st:()=>({boat:!!BOAT,carry:!!CARRY,turtles:TURTLES.list.map(t=>t.mode+":"+t.g.position.x.toFixed(1)), tpos:TURTLES.list.map(t=>[t.g.position.x,t.g.position.y,t.g.position.z,t.mode]),heart:BEACH.hearts[0]&&BEACH.hearts[0].position.toArray().map(v=>+v.toFixed(1)),boatPos:BEACH.boats[0]&&BEACH.boats[0].position.toArray().map(v=>+v.toFixed(1)),nurse:nurse.position.toArray().map(v=>+v.toFixed(1))}), _walk:(x,z)=>walkHere(new THREE.Vector3(x,0,z)), _arm:(sx,sy,sz,fx)=>{ const ud=nurse.userData; ud.armR.sh.rotation.set(sx,sy,sz); ud.armR.fore.rotation.x=fx; nurse.updateMatrixWorld(true); const h=ud.armR.hand.getWorldPosition(new THREE.Vector3()), hd=ud.head.getWorldPosition(new THREE.Vector3()); const inv=nurse.matrixWorld.clone().invert(); h.applyMatrix4(inv); hd.applyMatrix4(inv); return {hand:h.toArray().map(v=>+v.toFixed(2)), head:hd.toArray().map(v=>+v.toFixed(2))}; }, _coins:()=>BURIED.list.filter(g=>g.visible).length, _litter:()=>FALLEN.filter(o=>o.userData.item==="垃圾").length, _collect:(it)=>{ const o=it==="金幣"?BURIED.list.find(g=>g.visible):FALLEN.find(x=>x.userData.item==="垃圾"&&x.userData.rest); if(o) collect(o); return !!o; }, _dance:()=>dance(), _ivPos:()=>IV.g.position.toArray().map(v=>+v.toFixed(2)), _notes:()=>NOTES.length, _pathTo:(x,z)=>pathTo(new THREE.Vector3(x,0,z)).map(p=>[+p.x.toFixed(1),+p.z.toFixed(1)]), _room:()=>{ const R=ISL[3].room; return {doorOut:[R.doorOut.x,R.doorOut.z], c:[ISL[3].c.x,ISL[3].c.z], shore:[outer(ISL[3]).shore.x,outer(ISL[3]).shore.z], inside:(x,z)=>R.inside({x,z})}; }, _board:(i)=>takeBoard(BEACH.boards[i||0]), _vball:()=>vballPlay(BEACH.vb.net), _boards:()=>BEACH.boards.map(g=>[g.userData.kind,+g.position.x.toFixed(1),+g.position.z.toFixed(1),g.userData.bd[0].visible]), _vb:()=>BEACH.vb.net&&BEACH.vb.net.userData.ball.position.toArray().map(x=>+x.toFixed(2)), _lounge:()=>!!LOUNGE, _orb:()=>ORB.g.visible, jumpTo:(s,b)=>jumpTo(s,b), _fish:()=>FISH&&FISH.phase, _off:()=>OFF&&{ph:OFF.phase,kind:OFF.kind}, setFace:(f)=>{ manualFace=f; autoNext=0; }, react:(k)=>react(k), _face:()=>curFace, _nb:()=>{ const b=new THREE.Box3().setFromObject(nurse); return [b.min.toArray(),b.max.toArray(),nurse.scale.x]; }, _dbg:()=>({off:OFF&&{ph:OFF.phase,a:+OFF.a.toFixed(2),r:OFF.r&&+OFF.r.toFixed(1)},v:OFF&&OFF.v&&OFF.v.position.toArray().map(x=>+x.toFixed(1)),tgt:controls.target.toArray().map(x=>+x.toFixed(1)),cam:camera.position.toArray().map(x=>+x.toFixed(1)),tw:!!camTween}), dance:()=>dance(), goIV:()=>goIV(), goStool:()=>goStool(), _stool:()=>onStool, _sb:()=>{ const b=new THREE.Box3().setFromObject(STOOL.g); return [STOOL.g.parent===nurse, STOOL.g.visible, b.min.toArray().map(v=>+v.toFixed(2)), b.max.toArray().map(v=>+v.toFixed(2)), nurse.position.toArray().map(v=>+v.toFixed(2))]; }, goIsland:(i,inst)=>goIsland(i,inst), setBadge:()=>{ const b=nurse.getObjectByName("badge"); if(b){ b.material.map=tex(256,150,drawBadge); b.material.needsUpdate=true; } },
     toggleGold:(v)=>{ gold=v===undefined?!gold:v; nurse.userData.setCap(gold); try{ localStorage.setItem("island-gold",gold?"1":"0"); }catch(e){} }, isOff:()=>!!OFF, _np:()=>[+nurse.position.x.toFixed(1),+nurse.position.z.toFixed(1)], _iv:()=>toggleIV(),    _pose:(...a)=>LIFE._pose(...a), _orca:(i)=>LIFE._orca(i),

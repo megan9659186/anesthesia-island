@@ -43,6 +43,8 @@ const srv=http.createServer((q,r)=>{ let f=path.join(ROOT,decodeURIComponent(q.u
   // ①b 直接點在樹、擺設、超商、桌椅上(目的地在東西裡面):要停在東西旁邊,不能走進去
   { const obs=await pg.evaluate(()=>window.__world._obsAll()); const pick=[]; const step=Math.max(1,Math.floor(obs.length/(QUICK?6:18))); for(let i=0;i<obs.length;i+=step) pick.push(obs[i]);
     for(const [x,z] of pick){ await walkTo(x,z,20000); await pg.waitForTimeout(400); } }
+  // ①c 好麻吉農場島:走到每一畝田的內側(會打開那畝田的面板,關掉再走下一畝)
+  if(await pg.evaluate(()=>!!(window.__world._farm&&window.__world._farm()))) for(let i=0;i<6;i+=(QUICK?2:1)){ await pg.evaluate(i=>window.__world.farmAt(i),i); const t0=Date.now(); await pg.waitForTimeout(300); while(await walking()&&Date.now()-t0<40000) await pg.waitForTimeout(250); await pg.evaluate(()=>document.querySelectorAll(".farm").forEach(m=>m.remove())); }
   // ② 模擬手術室:走進去、在裡面走動、走去恢復室、再出來
   const [rx,rz]=room.c; const inner=QUICK?[[0,5],[-6,3]]:[[0,5],[-6,3],[6,-5],[-7,-5],[5,6],[-2,-6]];
   await walkTo(room.doorOut[0],room.doorOut[1]);

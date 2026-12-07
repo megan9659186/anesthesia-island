@@ -23,7 +23,7 @@ const FB = "https://www.gstatic.com/firebasejs/10.14.1/";
 // 要跟著帳號走的紀錄。裝置自己的設定(選單開合、音樂、天氣、測試模式)不同步。
 const KEYS = ["ai-done", "island-coins", "island-bonus", "island-spent", "island-skills", "island-bag", "island-wrong",
   "island-scn-seen", "island-daily", "island-pet", "island-look", "island-gold", "island-face", "island-deco",
-  "island-name", "island-role"];
+  "island-name", "island-role", "island-farm"];
 const META = "island-cloud", DIRTY = "island-cloud-dirty", MSG = "island-cloud-msg";
 const DOMAIN = "anesthesia-island.app";
 const UNAME = /^[a-z0-9][a-z0-9_.-]{2,19}$/;
