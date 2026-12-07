@@ -1,0 +1,13 @@
+rules_version = '2';
+// 麻醉誘島 Firestore 安全規則:每個人只能讀寫自己的那一份紀錄(users/<自己的 uid>)。
+// 貼到 Firebase 主控台 → Firestore Database → 規則,按「發布」。
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(["v", "at", "data"])
+        && request.resource.data.v is int && request.resource.data.data is map;
+    }
+  }
+}
