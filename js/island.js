@@ -3921,7 +3921,8 @@ async function buildWorld(){
   function solidPush(p,prev,opt){ if(window.__noSolid) return p; const RM=ISL[3].room, inRoom=!!(RM&&(RM.inside(p)||RM.inside(prev))), skip=(opt&&opt.skip)||[];
     const self=opt&&opt.self, obs=OBST().filter(ob=>!(ob.room&&!inRoom)&&ob.r>.5&&ob!==self&&!obOff(ob,p,prev)&&!skipOb(ob,skip,p));
     for(let it=0;it<3;it++){ let moved=false;
-      const pad=(opt&&opt.pad)||0; for(const ob of obs){ const r=ob.r-.2+pad, dx=p.x-ob.c.x, dz=p.z-ob.c.z, d=Math.hypot(dx,dz); if(d>=r) continue; moved=true;
+      const pad=(opt&&opt.pad)||0, sr=self&&self.ani?self.r:0; for(const ob of obs){ const r=(ob.ani?Math.max(ob.r,sr):ob.r)-.2+pad,   // 動物之間用兩隻裡比較大的半徑,大狗不會被擠到小兔子身上
+        dx=p.x-ob.c.x, dz=p.z-ob.c.z, d=Math.hypot(dx,dz); if(d>=r) continue; moved=true;
         if(d<1e-4){ const ax=prev.x-ob.c.x, az=prev.z-ob.c.z, l=Math.hypot(ax,az)||1; p.x=ob.c.x+ax/l*r; p.z=ob.c.z+az/l*r; } else { p.x=ob.c.x+dx/d*r; p.z=ob.c.z+dz/d*r; } }
       for(const q of (opt&&opt.people)||[]){ const dx=p.x-q.x, dz=p.z-q.z, d=Math.hypot(dx,dz), R=1.05; if(d<R&&d>1e-4){ p.x=q.x+dx/d*R; p.z=q.z+dz/d*R; moved=true; } }
       if(RM&&RM.wallPush&&RM.wallPush(p,prev)) moved=true;
