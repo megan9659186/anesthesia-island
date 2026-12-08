@@ -3325,7 +3325,7 @@ async function buildWorld(){
         { const hm4=new THREE.Matrix4().makeTranslation(0,0,HZ); hairSheet(head,HC,hm4,.0,.3,t=>-.55+.9*t,t=>.55-.9*t,(t,u)=>.035+.02*Math.sin(u*Math.PI),0x5A220F,0x8A3A1C,20,10); }
         { const p=HP(.03,0,.01); const tuft=ell(head,dk,0,p.y+.05,p.z+.02,.05,.07,.06); tuft.rotation.x=.4; }
         // 又大又亮的眼睛(嵌在臉上,看向前方)
-        { const p=HP(.3,1.05,-.045); eye(head,p.x,p.y,p.z,.1,{iris:0x4A220C,lid:b,out:.95,lidA:.12,lidR:-.1,pitch:-.75,irisK:.84,pupK:.5}); }
+        { const p=HP(.3,1.05,-.045); eye(head,p.x,p.y,p.z,.072,{iris:0x4A220C,lid:b,out:.9,lidA:.16,lidR:-.1,pitch:-.75,irisK:.8,pupK:.5}); }
         // 籠頭(皮革)貼著臉:額帶、頰帶、鼻帶、喉帶,鼻帶兩側黃銅環
         const strap=(pts,r=.016)=>{ const c=new THREE.CatmullRomCurve3(pts); const m=new THREE.Mesh(new THREE.TubeGeometry(c,pts.length*8,r,6,false),lea); head.add(m); };
         strap([-1.45,-1,-.5,0,.5,1,1.45].map(th=>HP(.1,th,.012)));                                                     // 額帶
