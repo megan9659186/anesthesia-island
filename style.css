@@ -620,3 +620,84 @@ body.decoing .hint{display:none}
 .intro .cintro span{color:var(--ink-3);font-size:12px}
 .cloudtoast{position:fixed;z-index:80;left:50%;top:max(16px,env(safe-area-inset-top,0px));transform:translateX(-50%);background:var(--surface);color:var(--ink);border-radius:999px;padding:8px 16px;box-shadow:0 8px 24px rgba(40,90,120,.22);font-size:14px;transition:opacity .5s}
 .cloudtoast.out{opacity:0}
+
+.petportrait{
+  position:relative;display:grid;place-items:center;width:80px;max-width:100%;aspect-ratio:1;
+  overflow:hidden;border-radius:16px;background:#e5efd8;font-size:30px;margin-bottom:5px
+}
+.petportrait img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ranch-greeting,.farm-heading{display:flex;align-items:center;gap:10px}
+.ranch-greeting img,.farm-heading img{object-fit:cover;border-radius:12px;flex-shrink:0}
+.farm-heading h2{margin:0}
+
+/* 麻醉誘島的紙本手帳與木牌。 */
+:root{
+  --bg:#ece0c2;
+  --sea:#93bfc2;
+  --ink:#392a22;
+  --ink-2:#645144;
+  --ink-3:#786456;
+  --line:#b89f79;
+  --surface:#f8edcf;
+  --surface-2:#eee0bf;
+  --paper:#f7ebcb;
+  --paper-line:#cfb791;
+  --accent:#795335;
+  --frame:#5a3b2c;
+  --leaf:#46654c;
+  --paper-wash:radial-gradient(ellipse at 15% 20%,#fff7de66,transparent 55%),repeating-linear-gradient(93deg,#9a724907 0 1px,transparent 1px 5px),linear-gradient(115deg,#f9edce,#eee0bd);
+}
+body{background:var(--paper-wash)}
+body.immersive .ttl,body.immersive .seg,body.immersive .wxtoggle,body.immersive .wxbar,
+body.immersive #viewIsland .dbar:not(.mini),.dbar.mini .dsw,.dbar.mini .dnav,
+.hud.hint,.hud.reset,.hud.useexit,.lbl3,.tip3,.toast{
+  background:var(--paper-wash);
+  border:1.65px solid var(--frame);
+  border-radius:7px 5px 8px 5px / 6px 8px 5px 9px;
+  box-shadow:0 2px 0 #3d2c2170,inset 0 0 0 2px #fff7dfb5;
+  color:var(--ink);
+  backdrop-filter:none;
+}
+body.immersive .ttl{
+  border-width:2px;
+  background:radial-gradient(ellipse at 20% 15%,#f5dc9b88,transparent 70%),repeating-linear-gradient(1deg,#67422622 0 1px,transparent 1px 6px),#d6b681;
+  padding-inline:13px;
+  box-shadow:0 3px 0 #3d2c217a,inset 0 0 0 2px #f8e1b2a8,inset 0 0 0 4px #865d3b66;
+}
+body.immersive .ttl b{color:#422a1c;font-weight:800;letter-spacing:.07em}
+body.immersive .ttl span{color:#5d4735}
+body.immersive .wxtoggle:not(.menubtn),.dbar.mini .dsw{border-radius:5px 8px 6px 5px}
+body.immersive .wxtoggle:hover,.dbar.mini .dsw:hover,.lbl3:hover{
+  background:linear-gradient(100deg,#ffefc8,#ead2a6);
+}
+body.immersive .menubtn,body.immersive.tools-closed .menubtn,
+.seg button[aria-pressed="true"],.dbar.mini .back,.hud.useexit{
+  color:#fff6dd;
+  background:linear-gradient(110deg,#607b53,#49634a);
+  border:1px solid #3d5035;
+  box-shadow:inset 0 0 0 1px #b4b58970,0 2px 0 #3e352c61;
+}
+.seg button,.dbar.mini .back,.dnav button,.islbtn,.petbox .petk,.peta,.colcard{border-radius:6px}
+.dnav button[aria-current="true"]{color:#fff9e4}
+.about .box,.book .page,.intro .card,.orpanel{
+  background:var(--paper-wash);
+  border:2px solid var(--frame);
+  border-radius:7px 11px 8px 5px / 8px 6px 11px 7px;
+  box-shadow:0 4px 0 #4b322a5c,inset 0 0 0 4px #fff3d485;
+}
+.book .page{box-shadow:inset 0 0 12px #ac8a5d50}
+.petbox .petk{border:1px solid #ad8e65;background:#eadbbb}
+.petbox .petk.on{border-color:#58704a;background:#dee2ba;box-shadow:inset 0 0 0 1px #58704a}
+.petportrait,.ranch-greeting img,.farm-heading img{border:1px solid #825b3d;border-radius:6px 9px 5px 7px}
+.hud.hint{font-size:clamp(11px,1.55vw,14px);max-width:calc(100vw - 76px);text-align:center}
+.about .x,.book .x,.intro button{border-radius:6px}
+body.immersive .dbar.mini .dnav{background:var(--paper-wash)}
+
+/* 平塗介面和木色描邊，留出中央構圖。 */
+:root{
+  --paper-wash:linear-gradient(115deg,#fff3d4,#f0e0bb);
+}
+body.immersive .ttl{background:#dec092}
+body.immersive .menubtn,body.immersive.tools-closed .menubtn,
+.seg button[aria-pressed="true"],.dbar.mini .back,.hud.useexit{background:#4f694d}
+body.immersive .wxtoggle:hover,.dbar.mini .dsw:hover,.lbl3:hover{background:#f8e6bd}

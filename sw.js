@@ -4,9 +4,16 @@
    - three.js、Firebase 程式(網址裡有固定版本號)與字型:先用存好的(cache-first),第二次打開快很多。
    - 安裝時讀 index.html,把裡面所有 <script src> 與 <link href> 的檔案先存起來;新增資料檔不用改這裡。
    改了這個檔案的快取策略時,把 VER 加 1,舊的快取會被清掉。 */
-const VER = 2;
+const VER = 3;
 const SITE = "island-site-v" + VER, LIB = "island-lib-v" + VER;
 const CORE = ["./", "index.html", "style.css", "manifest.webmanifest", "img/icon-192.png", "img/icon-512.png", "img/qrcode.svg"];
+
+const ART = {
+  medical: "age amb cts cv endoc ent equip eye fluid gi gsx icu monitor neuro nsx ob ortho pain pharm plast pos preop renal resp safety thor trauma uro".split(" "),
+  ranch: ["horse","donkey","cow","sheep","rabbit","collie","pinto","grey"],
+  storybook: ["meadow","horizon","oak"],
+  animals: "barn collie cow crab donkey horse otter rabbit seal sheep turtle pinto grey".split(" "),
+};
 
 self.addEventListener("install", e => {
   e.waitUntil((async () => {
@@ -18,6 +25,8 @@ self.addEventListener("install", e => {
         .filter(u => !/^(https?:)?\/\//.test(u) && !u.startsWith("data:"));
       await c.addAll([...new Set(refs)]);
     } catch (err) { /* 少存幾個檔案沒關係,用到時會再存 */ }
+    await Promise.allSettled(Object.entries(ART).flatMap(([group, ids]) =>
+      ids.map(id => c.add(`img/${group}/${id}.webp`))));
     self.skipWaiting();
   })());
 });

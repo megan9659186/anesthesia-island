@@ -584,7 +584,7 @@ function openPet(){ let cur=null; try{ cur=JSON.parse(localStorage.getItem("isla
   const m=document.createElement("div"); m.className="about colbook petbox";
   const draw=()=>{ m.innerHTML=`<div class="box" role="dialog" aria-modal="true" aria-label="寵物"><button class="x" type="button" aria-label="關閉">✕</button><h2>🐾 我的寵物</h2>
     <p class="meta">寵物會在小麻所在的島上自由散步,看到島上的垃圾或埋在沙裡的金幣會跑去撿。</p>
-    <h3 class="colh">選一隻沙灘動物</h3><div class="petkinds">${PET_KINDS.map(([k,ic,n,d])=>`<button type="button" class="petk${c.kind===k?" on":""}" data-k="${k}"><span class="ic">${ic}</span><b>${n}</b><small>${d}</small></button>`).join("")}</div>
+    <h3 class="colh">選一隻沙灘動物</h3><div class="petkinds">${PET_KINDS.map(([k,ic,n,d])=>`<button type="button" class="petk${c.kind===k?" on":""}" data-k="${k}"><span class="petportrait" aria-hidden="true">${ic}<img src="img/animals/${k}.webp" alt="" width="96" height="96" onerror="this.remove()"></span><b>${n}</b><small>${d}</small></button>`).join("")}</div>
     <h3 class="colh">取個名字</h3><input class="petname" maxlength="10" placeholder="例如:小咪、Propofol" value="${esc(c.name)}">
     <h3 class="colh">項圈顏色</h3><div class="petcols">${PET_COLS.map(x=>`<button type="button" class="petc${c.col===x?" on":""}" data-c="${x}" style="--c:${x}" aria-label="${x}"></button>`).join("")}</div>
     <h3 class="colh">配件</h3><div class="petaccs">${PET_ACCS.map(([k,n])=>`<button type="button" class="peta${c.acc===k?" on":""}" data-a="${k}">${n}</button>`).join("")}</div>
@@ -1003,6 +1003,7 @@ async function buildWorld(){
 
   const stage=$("stage");
   const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+  const inkWorld=createInkWorld(THREE,renderer);
   /* 畫質自動調整:手機(觸控)最高 1.5 倍解析度、電腦最高 2 倍;畫面卡的時候自動降低解析度,順了再慢慢調回來 */
   const PR_MAX=Math.min(window.devicePixelRatio||1,matchMedia("(pointer:coarse)").matches?1.5:2), PR_MIN=Math.min(PR_MAX,Math.max(1,(window.devicePixelRatio||1)*.75));   // 視網膜螢幕最低 1.5 倍,線條不會變鋸齒
   let prNow=PR_MAX, prAcc=0, prN=0, prGood=0; renderer.setPixelRatio(prNow);
@@ -1019,7 +1020,7 @@ async function buildWorld(){
   const camera=new THREE.PerspectiveCamera(46,1,0.5,1400);
   const controls=new OrbitControls(camera,renderer.domElement);
   controls.enableDamping=true; controls.dampingFactor=.08; controls.enablePan=true; controls.screenSpacePanning=true; controls.panSpeed=.9;
-  controls.minDistance=9; controls.maxDistance=290; controls.maxPolarAngle=1.45; controls.minPolarAngle=.2;
+  controls.minDistance=6.4; controls.maxDistance=290; controls.maxPolarAngle=1.45; controls.minPolarAngle=.2;
   const HOME={pos:new THREE.Vector3(0,40,72),tgt:new THREE.Vector3(0,4,4)};
   camera.position.copy(HOME.pos); controls.target.copy(HOME.tgt);
 
@@ -1083,24 +1084,20 @@ async function buildWorld(){
       float fbm(vec2 p){ float v=0.,a=.5; for(int i=0;i<4;i++){ v+=a*noise(p); p*=2.1; a*=.5; } return v; }
       void main(){
         vec2 q=vW.xz; float t=uT;
-        // small ripples perturb the normal
-        float e=.6; float n0=fbm(q*.35+vec2(t*.25,t*.18)); float nx=fbm((q+vec2(e,0.))*.35+vec2(t*.25,t*.18)); float nz=fbm((q+vec2(0.,e))*.35+vec2(t*.25,t*.18));
-        vec3 N=normalize(vN+vec3(n0-nx,0.,n0-nz)*1.6);
-        vec3 V=normalize(cameraPosition-vW);
-        float fres=pow(1.-max(dot(N,V),0.),4.)*.85+.06;
-        float shoreT=1.-smoothstep(30.5,58.,vR);
-        vec3 water=mix(uDeep,uShal,shoreT*.85);
-        water*=.82+.25*clamp(vH*.5+.5,0.,1.);
-        vec3 col=mix(water,uSky,fres);
-        vec3 L=normalize(uSun); vec3 H=normalize(L+V);
-        float spec=pow(max(dot(N,H),0.),260.)*3.+pow(max(dot(N,H),0.),40.)*.25;
-        col+=uSunC*spec*uSunI;
-        // whitecaps on wave crests (more in rough weather) and surf near the beach
-        float cap=smoothstep(.78,1.15,vH+fbm(q*.6+t*.3)*.5)*smoothstep(.25,1.2,uA)*smoothstep(32.,40.,vR);
-        float surfBand=1.-smoothstep(30.6,33.2,vR);
-        float roll=smoothstep(.55,1.,sin(vR*.9+t*2.4))*(1.-smoothstep(31.,40.,vR));
-        float foam=max(cap,max(surfBand*(.55+.45*fbm(q*1.4+t*.5)),roll*.75))*smoothstep(.25,.55,fbm(q*1.1-t*.2)+.25);
-        col=mix(col,vec3(1.)*(1.-uNight*.55),clamp(foam*uFoam,0.,1.));
+        float paper=fbm(q*.085);
+        float shore=1.-smoothstep(30.9,54.,vR);
+        vec3 coast=vec3(.32,.60,.58), deep=vec3(.17,.37,.46);
+        vec3 col=mix(deep,coast,shore*.91);
+        col=mix(col,uSky,.18+paper*.20);
+        float wash=fbm(vec2(q.x*.115,q.y*.39)+vec2(t*.035,t*.055));
+        col+=(wash-.49)*.115;
+        float strokes=sin(q.y*.61+sin(q.x*.11)*1.1+wash*1.6+t*.26);
+        strokes=smoothstep(.92,.99,strokes)*smoothstep(.42,.73,fbm(q*vec2(.29,.065)));
+        col=mix(col,vec3(.76,.85,.77),strokes*.44);
+        float curl=sin(vR*1.25+t*.85+paper*2.5);
+        float foam=smoothstep(.66,.93,curl)*(1.-smoothstep(31.5,40.,vR))*smoothstep(.28,.55,wash);
+        col=mix(col,vec3(.90,.90,.75),foam*.82*uFoam);
+        col*=1.-uNight*.68;
         gl_FragColor=vec4(col,1.);
         #include <fog_fragment>
       }`});
@@ -1711,9 +1708,22 @@ async function buildWorld(){
   const ORDER=ISLAND_DEF.flatMap(I=>I.sids);
   const RING=20.5, PR=5.4, PH=.9;
   const D3={};
-  const svgImg=(k)=>new Promise(res=>{ const org=(typeof ORGANS!=="undefined")&&ORGANS[k]; const vb=org?"0 0 200 200":"0 0 100 100"; const body=org||ICONS[k];
-    const s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${org?"-6 -6 212 212":"-4 -4 108 108"}" width="512" height="512">${body}</svg>`;
-    const im=new Image(); im.onload=()=>res(im); im.onerror=()=>res(null); im.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(s); });
+  const districtArt=new Map();
+  function districtImage(id){
+    if(!districtArt.has(id)) districtArt.set(id,new Promise(resolve=>{
+      const image=new Image();
+      image.onload=()=>resolve(image);
+      image.onerror=()=>{
+        image.onerror=()=>resolve(null);
+        const fallback=ICONS[id];
+        if(!fallback){ resolve(null); return; }
+        const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 108 108" width="256" height="256">${fallback}</svg>`;
+        image.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg);
+      };
+      image.src=`img/medical/${id}.webp`;
+    }));
+    return districtArt.get(id);
+  }
   const rand=(()=>{ let s=7; return ()=>{ s=(s*16807)%2147483647; return (s-1)/2147483646; }; })();
   const clickables=[];
   const PLACE=[]; for(const I of ISL) I.sids.forEach((sid,k)=>{ const n=I.sids.length; let a,c,u; if(I.dring>0){ a=(-90+(k+(I.doff||0))*360/n)*Math.PI/180; u=new THREE.Vector3(Math.cos(a),0,Math.sin(a)); c=I.c.clone().addScaledVector(u,I.dring); } else { u=I.c.clone().sub(ISL[0].c).normalize(); a=Math.atan2(u.z,u.x); c=I.c.clone(); } PLACE.push({sid,a,c,u,I}); });
@@ -1724,20 +1734,24 @@ async function buildWorld(){
     const plat=new THREE.Mesh(new THREE.CylinderGeometry(PR,PR+.35,PH,6),[M(mix(col,"#fff",.4)),M(mix(col,"#fff",.62)),M(mix(col,"#fff",.4))]);
     plat.position.y=TOP+PH/2; plat.rotation.y=a; plat.userData.sys=sid; shadowy(plat); g.add(plat); clickables.push(plat);
     const rim=new THREE.Mesh(new THREE.TorusGeometry(PR-.6,.07,6,6),new THREE.MeshBasicMaterial({color:mix(col,"#fff",.35)})); rim.rotation.x=Math.PI/2; rim.rotation.z=a; rim.position.y=TOP+PH+.02; g.add(rim);
-    // organ sticker (billboard)
+    // 俯視與近看共用同一張平面插畫。
     const disc=document.createElement("canvas"); disc.width=disc.height=512; const dg=disc.getContext("2d");
-    const paint=(im)=>{ dg.clearRect(0,0,512,512); dg.fillStyle="rgba(80,60,60,.18)"; dg.beginPath(); dg.arc(256,266,236,0,7); dg.fill();
-      dg.fillStyle="#fff"; dg.beginPath(); dg.arc(256,256,236,0,7); dg.fill(); dg.lineWidth=18; dg.strokeStyle=col; dg.stroke();
-      dg.fillStyle=mix(col,"#fff",.88).getStyle(); dg.beginPath(); dg.arc(256,256,210,0,7); dg.fill();
-      if(im) dg.drawImage(im,76,76,360,360); };
+    const paint=im=>{
+      dg.clearRect(0,0,512,512);
+      dg.beginPath(); dg.arc(256,256,242,0,Math.PI*2);
+      dg.fillStyle=col; dg.fill();
+      dg.beginPath(); dg.arc(256,256,226,0,Math.PI*2);
+      dg.fillStyle="#fffcf3"; dg.fill();
+      if(im) dg.drawImage(im,68,68,376,376);
+    };
     paint(null);
     const stx=new THREE.CanvasTexture(disc); stx.colorSpace=THREE.SRGBColorSpace;
-    svgImg(sid).then(im=>{ paint(im); stx.needsUpdate=true; });
-    const spr=new THREE.Sprite(new THREE.SpriteMaterial({map:stx,depthWrite:false})); spr.scale.set(4.6,4.6,1); spr.position.y=TOP+PH+9.6; spr.userData.sys=sid; g.add(spr); clickables.push(spr);
+    districtImage(sid).then(im=>{ paint(im); stx.needsUpdate=true; });
+    const spr=new THREE.Sprite(new THREE.SpriteMaterial({map:stx,depthWrite:false,toneMapped:false})); spr.scale.set(4.6,4.6,1); spr.position.y=TOP+PH+9.6; spr.userData.sys=sid; g.add(spr); clickables.push(spr);
     const ts=topicsOf(sid);
     // organ / equipment illustration laid flat on top of the district platform
-    const deck=new THREE.Mesh(new THREE.CircleGeometry(4.0,64),new THREE.MeshStandardMaterial({map:stx,transparent:true,roughness:.75,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
-    deck.rotation.x=-Math.PI/2; deck.position.y=TOP+PH+.03; deck.receiveShadow=true; deck.userData.sys=sid; g.add(deck); clickables.push(deck);
+    const deck=new THREE.Mesh(new THREE.CircleGeometry(4.0,64),new THREE.MeshBasicMaterial({map:stx,transparent:true,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
+    deck.rotation.x=-Math.PI/2; deck.position.y=TOP+PH+.03; deck.userData.sys=sid; g.add(deck); clickables.push(deck);
     // path stones toward the plaza
     for(let d=(I.ring?I.ring+1:99); d<I.dring-PR; d+=1.6){ const st=new THREE.Mesh(new THREE.CylinderGeometry(.55,.6,.12,12),M(0xF6E2C6)); st.position.set(I.c.x+Math.cos(a)*d+(rand()-.5)*.4,TOP+.06,I.c.z+Math.sin(a)*d+(rand()-.5)*.4); st.receiveShadow=true; scene.add(st); }
     // label
@@ -1773,10 +1787,30 @@ async function buildWorld(){
   function buildEnvironment(){
     const sRGB=h=>new THREE.Color(h).convertLinearToSRGB();
     // sky dome with a vertical gradient (follows the camera)
-    const skyU={top:{value:sRGB(0x6FB8E6)},bot:{value:sRGB(0xE6F4FB)},flash:{value:0}};
+    const skyU={top:{value:sRGB(0x6FB8E6)},bot:{value:sRGB(0xE6F4FB)},flash:{value:0},
+      panorama:{value:null},panoramaMix:{value:0}};
+    let skyPaintReady=false;
+    new THREE.TextureLoader().load("img/storybook/horizon.webp",image=>{
+      image.wrapS=THREE.RepeatWrapping;
+      skyU.panorama.value=image; skyPaintReady=true;
+    });
     const sky=new THREE.Mesh(new THREE.SphereGeometry(900,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:skyU,
       vertexShader:"varying vec3 vP; void main(){ vP=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }",
-      fragmentShader:"uniform vec3 top; uniform vec3 bot; uniform float flash; varying vec3 vP; void main(){ float h=clamp(vP.y*1.8+.08,0.,1.); vec3 c=mix(bot,top,pow(h,.7)); gl_FragColor=vec4(c+flash,1.); }"}));
+      fragmentShader:`
+        uniform vec3 top,bot;
+        uniform float flash,panoramaMix;
+        uniform sampler2D panorama;
+        varying vec3 vP;
+        void main(){
+          vec3 p=normalize(vP);
+          float h=clamp(p.y*1.8+.08,0.,1.);
+          vec3 c=mix(bot,top,pow(h,.7));
+          float u=atan(p.x,p.z)/6.2831853*2.0+.42;
+          float v=.275+p.y*2.25;
+          float w=smoothstep(-.06,.0,p.y)*(1.-smoothstep(.20,.30,p.y))*panoramaMix;
+          vec3 painted=texture2D(panorama,vec2(u,clamp(v,0.,1.))).rgb;
+          gl_FragColor=vec4(mix(c,painted,w)+flash,1.);
+        }`}));
     sky.renderOrder=-10; scene.add(sky);
     const glowTex=(inner,outer)=>tex(256,256,(g,w,h)=>{ const gr=g.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2); gr.addColorStop(0,inner); gr.addColorStop(.18,inner); gr.addColorStop(.32,outer); gr.addColorStop(1,"rgba(255,255,255,0)"); g.fillStyle=gr; g.fillRect(0,0,w,h); });
     const sunSpr=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex("#FFFBEA","rgba(255,214,120,.55)"),fog:false,depthWrite:false,transparent:true})); sunSpr.scale.set(70,70,1); scene.add(sunSpr);
@@ -1854,6 +1888,7 @@ async function buildWorld(){
       for(const key in tgt){ if(tgt[key] instanceof THREE.Color) cur[key].lerp(tgt[key],k); else cur[key]+=(tgt[key]-cur[key])*k; }
       // sky + fog + lights
       skyU.top.value.copy(cur.top).convertLinearToSRGB(); skyU.bot.value.copy(cur.bot).convertLinearToSRGB();
+      skyU.panoramaMix.value=skyPaintReady?(1.-cur.night)*(state.wx==="clear"||state.wx==="rainbow"?.95:.35):0;
       sky.position.copy(camera.position);
       scene.fog.color.copy(cur.fog); scene.fog.near=cur.fn; scene.fog.far=cur.ff;
       hemi.intensity=cur.hemi+flash*2.4; hemi.color.setRGB(1,1,1).lerp(new THREE.Color(0x9FB4E8),cur.night*.8);
@@ -2422,7 +2457,7 @@ async function buildWorld(){
       pg.visible=false; scene.add(pg); d.userData.paddle=pg; }
     shadowy(d); d.scale.setScalar(sup?2.1:2.3); d.visible=false; scene.add(d); d.userData.seat=new THREE.Vector3(sup?0:-.1,.15,0); d.userData.scale=1.2; d.userData.board=sup?"sup":"surf"; return d; }
   const isBoard=(k)=>k==="surf"||k==="sup", outfitOf=(k)=>(k==="free"||isBoard(k))?"swim":k;
-  function mkRideDolphin(){ const d=LIFE.mkDolphin(); d.scale.setScalar(2.7); d.visible=false; scene.add(d); d.userData.seat=new THREE.Vector3(.05,.52,0); d.userData.scale=1.25; return d; }
+  function mkRideDolphin(){ const d=LIFE.mkDolphin(); d.scale.setScalar(2.7); d.visible=false; scene.add(d); d.userData.seat=new THREE.Vector3(.05,.42,0); d.userData.scale=1.25; return d; }
   const puffs=[];
   function splashAt(p){ const m=new THREE.Mesh(new THREE.SphereGeometry(.18,6,5),new THREE.MeshBasicMaterial({color:0xFFFFFF,transparent:true,opacity:.85,depthWrite:false})); m.position.set(p.x+(Math.random()-.5)*1.5,p.y+.5,p.z+(Math.random()-.5)*1.5);
     m.userData={v:new THREE.Vector3((Math.random()-.5)*2,2+Math.random()*2,(Math.random()-.5)*2),t:0}; scene.add(m); puffs.push(m); }
@@ -2563,6 +2598,21 @@ async function buildWorld(){
     const S=1.42; g.scale.setScalar(S); const home=new THREE.Vector3(6.4,TOP,5.2); g.position.copy(home); g.rotation.y=-2.3;
     shadowy(g); scene.add(g); return {g,wheels,S}; })();
   OR.addChairs(STOOL.g);   // 手術室裡給外科醫師與巡迴護理師休息的黑色椅子
+  const illustratedAnimals=createRanchAnimalBuilders(THREE,inkWorld);
+  const seaAnimals=[];
+  function faceIllustration(animal,dx,dz,pose=0,pitch=0,detail=0){
+    const side=dz*(camera.position.x-animal.position.x)-dx*(camera.position.z-animal.position.z);
+    const facing=Math.abs(side)>.05?Math.sign(side):(animal.userData.inkFacing||1);
+    animal.userData.inkFacing=facing;
+    animal.userData.paint(facing,pose,detail);
+    animal.userData.sprite.material.rotation=pitch*facing;
+  }
+  function swimIllustration(kind){
+    const animal=illustratedAnimals.swimmer(kind);
+    animal.userData.sprite.center.set(.49,.36);
+    seaAnimals.push({animal,kind});
+    return animal;
+  }
   function buildLife(){
     const rnd=(()=>{ let s=99; return ()=>{ s=(s*16807)%2147483647; return (s-1)/2147483646; }; })();
     const onBeach=(r0,r1)=>{ for(let k=0;k<80;k++){ const a=rnd()*Math.PI*2, r=r0+rnd()*(r1-r0); const x=Math.cos(a)*r, z=Math.sin(a)*r;
@@ -2570,12 +2620,20 @@ async function buildWorld(){
     // clear trees out of the hut's way
     trees.forEach(t=>{ if(t.userData.home===0&&(Math.hypot(t.position.x,t.position.z)<9.5||Math.hypot(t.position.x,t.position.z)>26.5)) t.visible=false; });
     /* starfish */
-    const star=(R,r)=>{ const sh=new THREE.Shape(); for(let i=0;i<10;i++){ const a=i/10*Math.PI*2-Math.PI/2, rr=i%2?r:R; i?sh.lineTo(Math.cos(a)*rr,Math.sin(a)*rr):sh.moveTo(Math.cos(a)*rr,Math.sin(a)*rr); } return sh; };
     const picks=[];
-    const starCols=[0xF2804F,0xF5A3B5,0xF6C257,0xE86A6A];
-    for(let i=0;i<9;i++){ const p=onBeach(26.4,29.2); const m=new THREE.Mesh(new THREE.ExtrudeGeometry(star(.55,.22),{depth:.1,bevelEnabled:true,bevelSize:.06,bevelThickness:.06,bevelSegments:2}),M(starCols[i%4],{roughness:.7}));
-      m.rotation.x=-Math.PI/2; m.rotation.z=rnd()*6; m.position.set(p.x,TOP+.06,p.z); const sc=.8+rnd()*.7; m.scale.setScalar(sc); shadowy(m); scene.add(m); m.userData.act="pick"; m.userData.item="海星"; m.userData.home=m.position.clone(); picks.push(m);
-      for(let k=0;k<5;k++){ const a=k/5*Math.PI*2-Math.PI/2+m.rotation.z; } }
+    const starCols=[0xC87552,0xD7939A,0xDCA458,0xBA655A];
+    for(let i=0;i<9;i++){
+      const p=onBeach(26.4,29.2);
+      const art=illustratedAnimals.catchArt("star",starCols[i%4]);
+      const sprite=art.userData.sprite;
+      const m=new THREE.Mesh(new THREE.PlaneGeometry(1.72,1.29),
+        new THREE.MeshBasicMaterial({map:sprite.material.map,alphaTest:.44,transparent:true,toneMapped:false,side:THREE.DoubleSide}));
+      sprite.material.dispose();
+      m.rotation.set(-Math.PI/2,0,rnd()*6);
+      m.position.set(p.x,TOP+.067,p.z); m.scale.setScalar(.8+rnd()*.7);
+      scene.add(m); m.userData.act="pick"; m.userData.item="海星";
+      m.userData.home=m.position.clone(); picks.push(m);
+    }
     /* shells: scallops and little spirals */
     const shellCols=[0xFFF1E0,0xF9D3C4,0xF3E0B5,0xFFFFFF];
     for(let i=0;i<14;i++){ const p=onBeach(26.2,29.4); const g=new THREE.Group();
@@ -2586,32 +2644,24 @@ async function buildWorld(){
       g.position.x=p.x; g.position.z=p.z; g.rotation.y=rnd()*6; g.scale.setScalar(.9+rnd()*.6); shadowy(g); scene.add(g); g.userData.act="pick"; g.userData.item=i%3?"扇貝":"螺貝"; g.userData.home=g.position.clone(); picks.push(g); }
     /* giant hermit crabs walking along the beach */
     const crabs=[];
-    for(let i=0;i<3;i++){ const c=new THREE.Group(); const red=M(i===1?0xE8743B:0xD9483B,{roughness:.6});
-      const shell=new THREE.Group(); const sh1=new THREE.Mesh(new THREE.SphereGeometry(.85,18,14),M([0xF2D4A6,0xE9B8C8,0xD9C6A0][i],{roughness:.55})); sh1.scale.set(1,.9,1.15); shell.add(sh1);
-      for(let k=0;k<3;k++){ const t=new THREE.Mesh(new THREE.TorusGeometry(.55-k*.16,.11,8,20),M([0xD9A777,0xD58FA8,0xB89F73][i])); t.position.set(0,.18+k*.24,-.15-k*.18); t.rotation.x=1.1; shell.add(t); }
-      const spire=new THREE.Mesh(new THREE.ConeGeometry(.22,.5,10),M([0xE7C08F,0xE0A3B9,0xC9B38A][i])); spire.position.set(0,.75,-.55); spire.rotation.x=-.9; shell.add(spire);
-      shell.position.set(0,.95,-.25); c.add(shell);
-      const bodyc=new THREE.Mesh(new THREE.SphereGeometry(.42,14,10),red); bodyc.scale.set(1.1,.7,.9); bodyc.position.set(0,.55,.42); c.add(bodyc);
-      for(const sx of [-1,1]){ const st=new THREE.Mesh(new THREE.CylinderGeometry(.04,.04,.4,6),red); st.position.set(sx*.15,.85,.62); st.rotation.x=.3; c.add(st);
-        const eye=new THREE.Mesh(new THREE.SphereGeometry(.08,10,8),M(0x1E1A1A,{roughness:.3})); eye.position.set(sx*.15,1.06,.68); c.add(eye);
-        const cl=new THREE.Mesh(new THREE.SphereGeometry(sx>0?.28:.2,12,10),red); cl.scale.set(1,.7,1.3); cl.position.set(sx*.42,.45,.78); c.add(cl); }
-      const legs=[]; for(const sx of [-1,1]) for(let k=0;k<3;k++){ const lg=new THREE.Group(); lg.position.set(sx*.32,.5,.5-k*.18); const seg=new THREE.Mesh(new THREE.CylinderGeometry(.045,.035,.65,6),red); seg.position.set(sx*.28,-.18,0); seg.rotation.z=sx*1.0; lg.add(seg); c.add(lg); legs.push({lg,ph:k*1.3+(sx>0?0:Math.PI)}); }
-      const a0=Math.PI/2+.55+i*2.1; c.userData={a:a0, r:27.6+(i%2)*.8, sp:(i%2?1:-1)*.018, legs, pause:0};
-      c.scale.setScalar((.95+i*.12)*.6); shadowy(c); scene.add(c); crabs.push(c); c.userData.act="pick"; c.userData.item="寄居蟹"; picks.push(c); }
-    /* seagulls */
-    const gulls=[]; const gw=M(0xFFFFFF,{roughness:.7}), gg=M(0x9AA6B2,{roughness:.7}), gy=M(0xF2B53A);
-    for(let i=0;i<4;i++){ const b=new THREE.Group(); const bd=new THREE.Mesh(new THREE.SphereGeometry(.35,12,10),gw); bd.scale.set(1.9,.8,.8); b.add(bd);
-      const hd=new THREE.Mesh(new THREE.SphereGeometry(.22,10,8),gw); hd.position.set(.62,.12,0); b.add(hd);
-      const bk=new THREE.Mesh(new THREE.ConeGeometry(.06,.3,6),gy); bk.rotation.z=-Math.PI/2; bk.position.set(.9,.08,0); b.add(bk);
-      const tl=new THREE.Mesh(new THREE.ConeGeometry(.2,.45,4),gw); tl.rotation.z=Math.PI/2; tl.position.set(-.75,0,0); tl.scale.z=.3; b.add(tl);
-      const wings=[]; for(const sz of [-1,1]){ const w=new THREE.Group(); const inner=new THREE.Mesh(new THREE.BoxGeometry(.55,.04,1.1),gw); inner.position.z=sz*.55; w.add(inner);
-        const outer=new THREE.Mesh(new THREE.BoxGeometry(.4,.04,.9),gg); outer.position.set(-.08,0,sz*1.5); outer.rotation.y=sz*.25; w.add(outer); b.add(w); wings.push({w,sz}); }
-      b.userData={a:rnd()*6, r:18+rnd()*30, h:13+rnd()*10, sp:(.18+rnd()*.12)*(i%2?1:-1), ph:rnd()*6, wings}; b.scale.setScalar(.75); shadowy(b); scene.add(b); gulls.push(b); }
+    for(let i=0;i<3;i++){
+      const c=illustratedAnimals.pet({kind:"crab",acc:"wild"},2.3+i*.18);
+      Object.assign(c.userData,{a:Math.PI/2+.55+i*2.1,r:27.6+(i%2)*.8,
+        sp:(i%2?1:-1)*.018,pause:0,act:"pick",item:"寄居蟹"});
+      scene.add(c); crabs.push(c); picks.push(c);
+    }
+    const gulls=[];
+    for(let i=0;i<4;i++){
+      const b=illustratedAnimals.gull();
+      Object.assign(b.userData,{a:rnd()*6,r:18+rnd()*30,h:13+rnd()*10,
+        sp:(.18+rnd()*.12)*(i%2?1:-1),ph:rnd()*6});
+      scene.add(b); gulls.push(b);
+    }
     let gullCD=20;
     // 海鷗的路線:先在高空(比陽傘、樹叢、燈塔都高)飛到目標正上方,再垂直降落;起飛也是先垂直升高再飛走,不會穿過任何東西
     const GULL_CRUISE=TOP+12.5;
     const columnClear=(x,z)=>OBS.every(o=>Math.hypot(o.c.x-x,o.c.z-z)>o.r+.7)&&trees.every(t=>!t.visible||Math.hypot(t.position.x-x,t.position.z-z)>1.9)&&!(ISL[3].room&&ISL[3].room.near(x,z))&&(typeof HUT==="undefined"||Math.hypot(x-HUT.pos.x,z-HUT.pos.z)>6);
-    function gullJob(b,u,dt,tt,orbit){ const J=u.job; J.t+=dt; const flap=(sp,amp)=>u.wings.forEach(w=>w.w.rotation.x=w.sz*Math.sin(tt*sp+u.ph)*amp);
+    function gullJob(b,u,dt,tt,orbit){ const J=u.job; J.t+=dt; const flap=(sp,amp)=>faceIllustration(b,Math.cos(b.rotation.y),-Math.sin(b.rotation.y),Math.sin(tt*sp+u.ph)*amp,b.rotation.z);
       const headTop=()=>{ nurse.updateMatrixWorld(true); const p=nurse.userData.head.getWorldPosition(new THREE.Vector3()); p.y+=.8*nurse.scale.y; return p; };
       const P=J.k==="eat"?J.lit.position.clone().add(new THREE.Vector3(0,.25,0)):headTop();
       const face=(dx,dz)=>{ if(Math.hypot(dx,dz)>.01) b.rotation.set(0,Math.atan2(-dz,dx),0,"YXZ"); };
@@ -2627,67 +2677,7 @@ async function buildWorld(){
         if(J.t>(J.k==="eat"?1.4:1.9)) done(); return; }
       if(J.phase==="up"){ const k=Math.min(1,J.t/1.4), e=k*k*(3-2*k); b.position.set(J.from.x,J.from.y+(GULL_CRUISE-J.from.y)*e,J.from.z); b.rotation.z=.3*(1-k); flap(10,.7); if(k>=1){ J.phase="back"; J.t=0; J.from=b.position.clone(); } return; }
       const k=Math.min(1,J.t/2.6), e=k*k*(3-2*k); const d=orbit.clone().sub(J.from); b.position.copy(J.from).addScaledVector(d,e); face(d.x,d.z); flap(8,.55); if(k>=1) u.job=null; }
-    /* sea creatures that leap out of the water — lathe bodies with counter-shading, shaped fins */
-    const lathe=(prof,seg=28)=>{ const cr=new THREE.SplineCurve(prof.map(([x,r])=>new THREE.Vector2(x,r))); const pts=cr.getPoints(60).map(v=>new THREE.Vector2(Math.max(v.y,.0001),v.x)); const g=new THREE.LatheGeometry(pts,seg); g.rotateZ(-Math.PI/2); return g; };
-    const paint=(geo,fn)=>{ const p=geo.attributes.position, c=[]; const col=new THREE.Color(); for(let i=0;i<p.count;i++){ fn(p.getX(i),p.getY(i),p.getZ(i),col); c.push(col.r,col.g,col.b); } geo.setAttribute("color",new THREE.Float32BufferAttribute(c,3)); return geo; };
-    const skin=(o={})=>new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:.32,clearcoat:.7,clearcoatRoughness:.25,...o});
-    const finShape=(pts,depth=.05)=>{ const sh=new THREE.Shape(); pts.forEach(([x,y],i)=>i?sh.lineTo(x,y):sh.moveTo(x,y)); const g=new THREE.ExtrudeGeometry(sh,{depth,bevelEnabled:true,bevelSize:.025,bevelThickness:.025,bevelSegments:2,curveSegments:10}); g.translate(0,0,-depth/2); return g; };
-    const curveFin=(arr)=>{ const sh=new THREE.Shape(); sh.moveTo(arr[0][0],arr[0][1]); for(let i=1;i<arr.length;i+=2) sh.quadraticCurveTo(arr[i][0],arr[i][1],arr[i+1][0],arr[i+1][1]); return sh; };
-    const extr=(sh,depth=.06)=>{ const g=new THREE.ExtrudeGeometry(sh,{depth,bevelEnabled:true,bevelSize:.03,bevelThickness:.03,bevelSegments:3,curveSegments:14}); g.translate(0,0,-depth/2); return g; };
-    const C=(h)=>new THREE.Color(h);
-    function cetacean(orca){
-      const g=new THREE.Group();
-      // body profile along x (tail at -2.2, snout at +2.0)
-      const prof=orca? [[-2.2,.02],[-2.0,.1],[-1.6,.2],[-1.1,.38],[-.5,.6],[.1,.72],[.7,.7],[1.2,.6],[1.6,.46],[1.9,.28],[2.05,.08],[2.08,.0]]
-                     : [[-2.2,.02],[-2.0,.08],[-1.6,.16],[-1.1,.3],[-.5,.48],[.1,.56],[.7,.52],[1.15,.42],[1.45,.3],[1.55,.2],[1.62,.12],[2.05,.08],[2.15,.04],[2.18,0]];
-      const bg=lathe(prof,64); bg.scale(1,.92,.86);
-      const back=orca?C(0x101216):C(0x5E7C96), belly=orca?C(0xF7F8FA):C(0xE4ECF2), mid=orca?C(0x101216):C(0x8EA8BC);
-      paint(bg,(x,y,z,col)=>{ const ny=y/.7;
-        if(orca){ col.copy(back);
-          if(ny<-.18 && x>-1.2 && x<1.95) col.copy(belly);                       // white chin and belly
-          if(x>-1.0 && x<-.2 && ny<.1 && ny>-.6 && Math.abs(z)>.35) col.copy(belly); // flank flare
-          { const ex=(x-1.12)/.3, ey=(ny-.24)/.17; if(ex*ex+ey*ey<1 && Math.abs(z)>.25) col.copy(belly); } // eye patch
-          if(x>-.7 && x<.05 && ny>.72) col.set(0x8C929C);                         // grey saddle
-        } else { const k=THREE.MathUtils.smoothstep(ny,-.55,.35); col.copy(belly).lerp(mid,k).lerp(back,THREE.MathUtils.smoothstep(ny,.35,.95)); } });
-      if(orca){ // crisp painted markings: lathe UV u = around the body (0.25 = belly, 0.75 = back), v = tail→snout
-        const otex=tex(1024,512,(c,w,h)=>{ c.fillStyle="#0F1115"; c.fillRect(0,0,w,h); const Y=v=>(1-v)*h, X=u=>u*w;
-          c.fillStyle="#F6F7F9";
-          c.beginPath(); c.moveTo(X(.25),Y(.17)); c.bezierCurveTo(X(.34),Y(.3),X(.46),Y(.36),X(.44),Y(.5)); c.bezierCurveTo(X(.4),Y(.62),X(.4),Y(.8),X(.47),Y(.97));
-          c.lineTo(X(.03),Y(.97)); c.bezierCurveTo(X(.1),Y(.8),X(.1),Y(.62),X(.06),Y(.5)); c.bezierCurveTo(X(.04),Y(.36),X(.16),Y(.3),X(.25),Y(.17)); c.fill();
-          for(const u of [.9,.6]){ c.beginPath(); c.ellipse(X(u),Y(.79),w*.06,h*.085,-.25,0,7); c.fill(); }
-          c.fillStyle="#7E848E"; c.beginPath(); c.ellipse(X(.75),Y(.44),w*.09,h*.06,0,0,7); c.fill(); });
-        g.add(new THREE.Mesh(bg,new THREE.MeshPhysicalMaterial({map:otex,roughness:.3,clearcoat:.8,clearcoatRoughness:.2})));
-      } else g.add(new THREE.Mesh(bg,skin()));
-      const finM2=new THREE.MeshPhysicalMaterial({color:orca?0x101216:0x5E7C96,roughness:.32,clearcoat:.7});
-      // dorsal fin: tall upright for the orca, curved sickle for the dolphin
-      const dors=orca? curveFin([[-.45,0],[-.35,.9],[-.05,1.75],[.05,1.05],[.35,0]]) : curveFin([[-.55,0],[-.5,.45],[-.75,.82],[-.2,.55],[.25,0]]);
-      const df=new THREE.Mesh(extr(dors,.07),finM2); df.position.set(orca?-.25:-.05,orca?.6:.45,0); g.add(df);
-      // tail flukes
-      const fl=curveFin([[0,0],[-.25,.45],[-.75,.9],[-.45,.3],[-.62,0],[-.45,-.3],[-.75,-.9],[-.25,-.45],[0,0]]);
-      const fg=extr(fl,.05); fg.rotateX(Math.PI/2); const fk=new THREE.Mesh(fg,finM2); fk.position.set(-2.1,0,0); g.add(fk);
-      // pectoral flippers
-      for(const sz of [-1,1]){ const pf=new THREE.Mesh(extr(curveFin([[0,0],[-.2,-.25],[-.62,-.42],[-.25,-.1],[0,.05]]),.04),new THREE.MeshPhysicalMaterial({color:orca?0x101216:0x6F8BA3,roughness:.35,clearcoat:.6}));
-        pf.position.set(.75,-.32,sz*.42); pf.rotation.set(sz*-.9,sz*.5,0); g.add(pf); }
-      // eyes + blowhole
-      for(const sz of [-1,1]){ const eye=new THREE.Mesh(new THREE.SphereGeometry(orca?.065:.045,10,8),new THREE.MeshPhysicalMaterial({color:0x0B0B0F,roughness:.1,clearcoat:1})); eye.position.set(orca?1.32:1.32,orca?.16:.05,sz*(orca?.43:.4)); g.add(eye); }
-      const bh=new THREE.Mesh(new THREE.TorusGeometry(.05,.015,6,12),new THREE.MeshBasicMaterial({color:orca?0x2A2E36:0x3E5468})); bh.rotation.x=Math.PI/2; bh.position.set(.95,.62*(orca?1.05:.86),0); g.add(bh);
-      if(!orca){ const smile=new THREE.Mesh(new THREE.TorusGeometry(.32,.012,4,20,1.0),new THREE.MeshBasicMaterial({color:0x2E3E4E})); smile.position.set(1.85,-.2,0); smile.rotation.set(Math.PI/2,0,-.2); g.add(smile); }
-      g.scale.setScalar(orca?2.9:2.1); return g; }
-    function flyingFish(){
-      const g=new THREE.Group();
-      const bg=lathe([[-1.0,.02],[-.8,.08],[-.4,.17],[.1,.22],[.5,.2],[.8,.14],[.95,.07],[1.0,0]],24); bg.scale(1,.85,.8);
-      paint(bg,(x,y,z,col)=>{ const ny=y/.2; col.set(0xE9EEF3).lerp(C(0x3A7FD0),THREE.MathUtils.smoothstep(ny,-.25,.55)).lerp(C(0x1F4E9A),THREE.MathUtils.smoothstep(ny,.55,1)); });
-      g.add(new THREE.Mesh(bg,skin({clearcoat:1,roughness:.2,metalness:.2})));
-      const rayTex=tex(256,256,(c,w,h)=>{ c.fillStyle="rgba(170,215,245,.55)"; c.fillRect(0,0,w,h); c.strokeStyle="rgba(40,90,150,.75)"; c.lineWidth=3; for(let i=0;i<10;i++){ c.beginPath(); c.moveTo(0,h*.5); c.lineTo(w,h*(i/9)); c.stroke(); } });
-      const wm=new THREE.MeshStandardMaterial({map:rayTex,transparent:true,side:THREE.DoubleSide,roughness:.4,depthWrite:false});
-      const wings=[]; for(const sz of [-1,1]){ const sh=curveFin([[0,0],[-.25,sz*.9],[-.9,sz*1.35],[-1.05,sz*.7],[-.55,sz*.12],[-.3,0],[0,0]]);
-        const wg=new THREE.ShapeGeometry(sh,10); const uv=wg.attributes.uv, pp=wg.attributes.position; for(let i=0;i<pp.count;i++) uv.setXY(i,-pp.getX(i)/1.05,.5+pp.getY(i)*sz*.37);
-        const w=new THREE.Mesh(wg,wm); w.rotation.x=Math.PI/2; w.position.set(.35,.04,0); g.add(w); wings.push(w); }
-      for(const sz of [-1,1]){ const pv=new THREE.Mesh(new THREE.ShapeGeometry(curveFin([[0,0],[-.15,sz*.35],[-.45,sz*.42],[-.25,sz*.1],[0,0]])),wm); pv.rotation.x=Math.PI/2; pv.position.set(-.35,-.08,0); g.add(pv); }
-      const tail=new THREE.Mesh(new THREE.ShapeGeometry(curveFin([[0,0],[-.18,.17],[-.42,.32],[-.25,.03],[-.36,-.42],[-.14,-.2],[0,0]])),new THREE.MeshStandardMaterial({color:0x2E64B8,side:THREE.DoubleSide,roughness:.4})); tail.position.x=-.95; g.add(tail);
-      for(const sz of [-1,1]){ const eye=new THREE.Mesh(new THREE.SphereGeometry(.05,10,8),new THREE.MeshPhysicalMaterial({color:0x111111,roughness:.1,clearcoat:1})); eye.position.set(.78,.04,sz*.12); g.add(eye); }
-      g.userData.wings=wings; g.scale.setScalar(2.2); return g; }
-    const fish=(kind)=>{ const g=kind==="flying"?flyingFish():cetacean(kind==="orca"); shadowy(g); g.visible=false; scene.add(g); return g; };
+    const fish=kind=>{ const g=swimIllustration(kind); g.visible=false; scene.add(g); return g; };
     /* spray: pooled droplets for creature splashes, surf on the beach and the dripping trail */
     const NP=1400; const pp=new Float32Array(NP*3).fill(-999), pv=new Float32Array(NP*3), pl=new Float32Array(NP);
     const pg=new THREE.BufferGeometry(); pg.setAttribute("position",new THREE.BufferAttribute(pp,3));
@@ -2704,7 +2694,7 @@ async function buildWorld(){
     kinds.forEach(([k,far],i)=>{ const g=fish(k); if(far) g.scale.multiplyScalar(1.5); jumpers.push({k,far,g,t:1,wait:.5+i*.7,cfg:null}); });
     let pod=null;
     // orcas cruise at the surface: dorsal fin and back break the water, blow, then dip and swim on
-    const orcas=[[134,.02,0],[118,.016,2.2],[124,.016,2.35],[165,-.012,4.4]].map(([r,sp,a0],i)=>{ const g=cetacean(true); shadowy(g); scene.add(g); return {g,r,sp,a:a0,ph:i*.37,blown:false,far:r>100}; });
+    const orcas=[[134,.02,0],[118,.016,2.2],[124,.016,2.35],[165,-.012,4.4]].map(([r,sp,a0],i)=>{ const g=swimIllustration("orca"); scene.add(g); return {g,r,sp,a:a0,ph:i*.37,blown:false,far:r>100}; });
     const camAz=()=>Math.atan2(camera.position.x-controls.target.x,camera.position.z-controls.target.z);
     function launch(j){ let x0,z0,dir; const now=performance.now();
       if(j.far&&j.k==="dolphin"){ if(!pod||now>pod.until){ const az=camAz()+(Math.random()-.5)*3.0, r=85+Math.random()*95; pod={x:Math.sin(az)*r,z:Math.cos(az)*r,dir:az+Math.PI/2*(Math.random()<.5?1:-1),until:now+7000}; }
@@ -2715,7 +2705,7 @@ async function buildWorld(){
       for(let s=0;s<14&&(coastR(x0,z0)<38||coastR(x0+Math.sin(dir)*28,z0+Math.cos(dir)*28)<38||nearBr(x0,z0));s++){ x0=x0*1.15+ARCH_C.x*.0; z0=z0*1.15; }
       const fs=j.far?1.5:1; const L={dolphin:15,flying:32}[j.k]*fs, H={dolphin:6.5,flying:3.2}[j.k]*fs, T={dolphin:1.7,flying:2.8}[j.k]*(j.far?1.2:1);
       j.cfg={x0,z0,dx:Math.sin(dir),dz:Math.cos(dir),L,H,T}; j.t=0; j.g.visible=true; splash(x0,z0,j.k!=="flying"); }
-    const api={picks, gullNow:()=>{ gullCD=0; }, gulls, mkDolphin:()=>cetacean(false), _orca(i){ const o=orcas[i]; return [o.g.position.x,o.g.position.y,o.g.position.z]; }, _pose(i,x,y,z,ry){ const j=jumpers[i]; j.t=2; j.wait=999; j.g.visible=true; j.g.position.set(x,y,z); j.g.rotation.set(0,ry,.15); j.g.userData.posed=true; }, update(dt,tt){
+    const api={picks, gullNow:()=>{ gullCD=0; }, gulls, mkDolphin:()=>swimIllustration("dolphin"), _orca(i){ const o=orcas[i]; return [o.g.position.x,o.g.position.y,o.g.position.z]; }, _pose(i,x,y,z,ry){ const j=jumpers[i]; j.t=2; j.wait=999; j.g.visible=true; j.g.position.set(x,y,z); j.g.rotation.set(0,ry,.15); j.g.userData.posed=true; }, update(dt,tt){
       const st=ENV.state(), night=ENV.night(), stormy=st.wx==="typhoon"||st.wx==="downpour", wave=ENV.wave();
       // crabs
       crabs.forEach(c=>{ const u=c.userData; if(u.held) return; if(u.pause>0){ u.pause-=dt; } else { u.a+=u.sp*dt*(stormy?0:1); if(Math.random()<.003) u.pause=1.5+Math.random()*3; }
@@ -2725,7 +2715,7 @@ async function buildWorld(){
           ||DECO_OBS.some(o=>Math.hypot(o.c.x-x,o.c.z-z)<o.r+.6)||BRIDGES.some(br=>segDist(x,z,br)<2.2)||Math.hypot(nurse.position.x-x,nurse.position.z-z)<1.7||crabs.some(o=>o!==c&&!o.userData.held&&Math.hypot(o.position.x-x,o.position.z-z)<1.6);
         if(blocked){ u.sp=-u.sp; u.a+=u.sp*dt*3; x=Math.cos(u.a)*u.r; z=Math.sin(u.a)*u.r; u.pause=Math.max(u.pause,.4); }
         c.position.set(x,TOP+(u.pause>0?0:Math.abs(Math.sin(tt*9))*.04),z); { const sg=Math.sign(u.sp); c.rotation.y=Math.atan2(-Math.sin(u.a)*sg,Math.cos(u.a)*sg); }
-        u.legs.forEach(l=>{ l.lg.rotation.x=u.pause>0?0:Math.sin(tt*12+l.ph)*.35; }); });
+        faceIllustration(c,Math.sin(c.rotation.y),Math.cos(c.rotation.y),u.pause>0?0:Math.sin(tt*12)); });
       // gulls: daytime and fair weather only
       const gullOK=night<.5&&!stormy;
       // 海鷗的小任務:飛下來吃地上的垃圾(扣 0.1),或是停在小麻頭上啄一啄
@@ -2739,12 +2729,12 @@ async function buildWorld(){
         if(u.job){ gullJob(b,u,dt,tt,new THREE.Vector3(x,u.h+Math.sin(tt*.7+u.ph)*1.2,z)); return; }
         if(viewIsl===3&&Math.hypot(x-ISL[3].c.x,z-ISL[3].c.z)<ISL[3].R+22){ b.visible=false; return; }   // 看手術室時,海鷗不從上面飛過
         b.position.set(x,u.h+Math.sin(tt*.7+u.ph)*1.2,z); { const sg=Math.sign(u.sp), dx=-Math.sin(u.a)*sg, dz=Math.cos(u.a)*sg; b.rotation.set(sg*.28,Math.atan2(-dz,dx),0,"YXZ"); }
-        const flap=Math.sin(tt*6+u.ph)*.55; u.wings.forEach(w=>w.w.rotation.x=w.sz*flap); });
+        faceIllustration(b,Math.cos(b.rotation.y),-Math.sin(b.rotation.y),Math.sin(tt*6+u.ph)*.65); });
       // jumping sea life
       jumpers.forEach(j=>{ if(j.g.userData.posed) return; if(j.t>=1){ j.g.visible=false; j.wait-=dt; if(j.wait<=0 && !(stormy&&j.k==="flying")){ launch(j); } return; }
         const c=j.cfg; j.t+=dt/c.T; const t=Math.min(1,j.t); const y=-2.6+c.H*4*t*(1-t); const dy=c.H*4*(1-2*t);
         j.g.position.set(c.x0+c.dx*c.L*t, y+wave*.3, c.z0+c.dz*c.L*t); j.g.rotation.set(0,Math.atan2(-c.dz,c.dx),Math.atan2(dy,c.L)*.9);
-        if(j.g.userData.wings) j.g.userData.wings.forEach((w,k)=>{ w.rotation.y=(k?1:-1)*Math.sin(tt*30)*.15; });
+
         if(j.t>=1){ splash(c.x0+c.dx*c.L,c.z0+c.dz*c.L,j.k!=="flying"); j.wait=j.far&&j.k==="dolphin"?.4+Math.random()*1.6:1.5+Math.random()*4; } });
       // cruising orcas
       orcas.forEach(o=>{ o.a+=o.sp*dt*(stormy?1.5:1); const x=Math.cos(o.a)*o.r, z=Math.sin(o.a)*o.r; const sg=Math.sign(o.sp), dx=-Math.sin(o.a)*sg, dz=Math.cos(o.a)*sg;
@@ -3039,12 +3029,17 @@ async function buildWorld(){
     const loc=(phi,r)=>new THREE.Vector3(Math.sin(phi)*r,0,Math.cos(phi)*r);
     const put=(o,deg,r,face=Math.PI)=>{ const phi=BA+deg*D, p=loc(phi,r); o.position.set(p.x,0,p.z); o.rotation.y=phi+face; root.add(o); return o; };   // face=π:正面朝風車
     const obs=(deg,r,rad,o)=>{ const p=loc(BA+deg*D,r); OBS.push({c:new THREE.Vector3(C.x+p.x,0,C.z+p.z),r:rad,o}); };
-    const wood=M(0xB9874F,{roughness:.85}), wood2=M(0x8A5A32,{roughness:.85}), white=M(0xF6F1E6,{roughness:.6}), red=M(0xB8332E,{roughness:.7}), redD=M(0x8E2420,{roughness:.7}),
+    const wood=M(0xC58B49,{roughness:.68}), wood2=M(0x92562D,{roughness:.72}), white=M(0xFFF0D5,{roughness:.55}), red=M(0xC84232,{roughness:.59}), redD=M(0x98352A,{roughness:.62}),
       stone=M(0xA9A39A,{roughness:.95,flatShading:true}), metal=M(0xBFC5CC,{metalness:.6,roughness:.35}), dark=M(0x2E2E30,{roughness:.6}), straw=M(0xE3C25C,{roughness:.95}),
-      G0=M(0x4E9A3A,{roughness:.8,flatShading:true}), G1=M(0x6DBB4A,{roughness:.8,flatShading:true}), G2=M(0x2F7A34,{roughness:.8,flatShading:true});
+      G0=M(0x42963E,{roughness:.65}), G1=M(0x79BC42,{roughness:.58}), G2=M(0x367749,{roughness:.65});
     const mesh=(geo,m,x=0,y=0,z=0,par)=>{ const o=new THREE.Mesh(geo,m); o.position.set(x,y,z); if(par) par.add(o); return o; };
-    const box=(par,w,h,d,m,x,y,z)=>mesh(new THREE.BoxGeometry(w,h,d),m,x,y,z,par);
-    const sph=(par,r,m,x,y,z,sx=1,sy=1,sz=1)=>{ const o=mesh(new THREE.SphereGeometry(r,10,8),m,x,y,z,par); o.scale.set(sx,sy,sz); return o; };
+    const box=(par,w,h,d,m,x,y,z)=>{
+      const radius=Math.min(.10,Math.min(w,h,d)*.19);
+      const geometry=radius>=.025?new RoundedBoxGeometry(w,h,d,1,radius):new THREE.BoxGeometry(w,h,d);
+      return mesh(geometry,m,x,y,z,par);
+    };
+    const farmSphere=new THREE.SphereGeometry(1,20,14);
+    const sph=(par,r,m,x,y,z,sx=1,sy=1,sz=1)=>{ const o=mesh(farmSphere,m,x,y,z,par); o.scale.set(r*sx,r*sy,r*sz); return o; };
     const cyl=(par,r0,r1,h,m,x,y,z,seg=10)=>mesh(new THREE.CylinderGeometry(r0,r1,h,seg),m,x,y,z,par);
     const cone=(par,r,h,m,x,y,z,seg=8)=>mesh(new THREE.ConeGeometry(r,h,seg),m,x,y,z,par);
     const label=(t,w,h,bg,fg,fs)=>new THREE.MeshStandardMaterial({roughness:.7,map:tex(w,h,(c,W,H)=>{ c.fillStyle=bg; c.fillRect(0,0,W,H); c.strokeStyle="rgba(0,0,0,.25)"; c.lineWidth=6; c.strokeRect(3,3,W-6,H-6);
@@ -3052,24 +3047,144 @@ async function buildWorld(){
     const emoT={}; const emo=(s)=>emoT[s]||(emoT[s]=tex(128,128,(c,w,h)=>{ c.font=`${Math.round(w*.7)}px "Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif`; c.textAlign="center"; c.textBaseline="middle"; c.fillText(s,w/2,h/2+w*.05); }));
     const font=(w,sz)=>`${w} ${sz}px "Huninn","Noto Sans TC",sans-serif`;
     const anim=[], plots=[], picks=[], PR0=11;   // anim:每一格畫面要動的東西
+    const meadow=tex(256,256,(c,w,h)=>{
+      let seed=173;
+      const random=()=>{ seed=seed*16807%2147483647; return seed/2147483647; };
+      c.fillStyle="#91c54d"; c.fillRect(0,0,w,h);
+      for(let i=0;i<34;i++){
+        const x=random()*w, y=random()*h, r=12+random()*39;
+        for(const dx of [-w,0,w]) for(const dy of [-h,0,h]){
+          const spot=c.createRadialGradient(x+dx,y+dy,0,x+dx,y+dy,r);
+          spot.addColorStop(0,i%2?"#dbed7560":"#436c2a42"); spot.addColorStop(1,"#ffffff00");
+          c.fillStyle=spot; c.fillRect(x+dx-r,y+dy-r,2*r,2*r);
+        }
+      }
+      for(let i=0;i<5400;i++){
+        const x=random()*w,y=random()*h;
+        c.strokeStyle=["#496e302f","#f7ea844c","#468f3942","#bce8776b"][i%4];
+        c.beginPath(); c.moveTo(x,y); c.quadraticCurveTo(x-1,y-2,x+random()*4-2,y-4); c.stroke();
+      }
+    });
+    meadow.wrapS=meadow.wrapT=THREE.RepeatWrapping;
+    meadow.repeat.set(5,5);
+    const meadowMaps=[meadow];
+    const meadowWash=new Image();
+    meadowWash.onload=()=>{
+      const layer=meadow.image.getContext("2d");
+      layer.globalAlpha=.82;
+      layer.drawImage(meadowWash,0,0,meadow.image.width,meadow.image.height);
+      layer.globalAlpha=1;
+      for(const map of meadowMaps)map.needsUpdate=true;
+    };
+    meadowWash.src="img/storybook/meadow.webp";
+    const pasture=new THREE.Mesh(new THREE.CircleGeometry(I.R-2.9,96),M(0xffffff,{map:meadow,roughness:1}));
+    pasture.rotation.x=-Math.PI/2;
+    pasture.position.y=.014;
+    pasture.receiveShadow=true;
+    root.add(pasture);
+    function roofTiles(colors){
+      const map=tex(256,256,(c,w,h)=>{
+        c.fillStyle=colors[0]; c.fillRect(0,0,w,h);
+        for(let row=0;row<8;row++) for(let col=-1;col<12;col++){
+          const x=col*24+(row%2)*12,y=row*32;
+          c.fillStyle=colors[1+(row*7+col+12)%3]; c.fillRect(x,y,23,30);
+          c.fillStyle="#fff3"; c.fillRect(x+1,y+1,21,2);
+        }
+      });
+      return M(0xffffff,{map,roughness:.68});
+    }
+    const barnRoof=roofTiles(["#343840","#546470","#586D7A","#4A5969"]);
+    const stableRoof=M(0xffffff,{roughness:.88,map:tex(768,256,(c,w,h)=>{
+      const boards=["#4D4A45","#57544C","#625D53","#53504A","#6E685D"];
+      c.fillStyle="#393733"; c.fillRect(0,0,w,h);
+      for(let row=0;row<3;row++)for(let i=-1;i<48;i++){
+        const x=i*16+(row%2)*8,y=row*h/3;
+        c.fillStyle=boards[((i*17+row*11)%5+5)%5]; c.fillRect(x,y,15,h/3-2);
+        c.fillStyle="#dfc6a51d"; c.fillRect(x+2,y+1,1,h/3-4);
+        c.fillStyle="#3028232d"; c.fillRect(x+12,y+7,1,h/3-13);
+      }
+    })});
+    const stableFrontRoof=stableRoof.clone();
+    stableFrontRoof.map=tex(1024,320,(c,w,h)=>{
+      c.drawImage(stableRoof.map.image,0,0,w,h);
+      c.font=font(800,108);
+      c.textAlign="center"; c.textBaseline="middle";
+      c.lineJoin="round"; c.lineWidth=8; c.strokeStyle="#322b24";
+      c.fillStyle="#FFF1CD";
+      c.strokeText("好麻吉馬廄",w/2,h*.53);
+      c.fillText("好麻吉馬廄",w/2,h*.53);
+    });
+    const windRoof=roofTiles(["#31535C","#447A83","#568B94","#63949A"]);
+    // 成片野花壓低到草面，保留走路和點選田地的空間。
+    const flowerPositions=[];
+    for(const [deg,r,count,spread] of [[20,25,40,1.5],[345,25,40,1.5],[65,14,42,1.5],[132,13.4,35,1.2],[190,25,45,1.9],[257,14.2,40,1.4],[307,23,40,1.5],[330,8,30,1.1],[112,8,25,1]]){
+      const center=loc(BA+deg*D,r);
+      for(let i=0;i<count;i++){
+        const a=i*2.39996, radius=Math.sqrt((i+.5)/count)*spread;
+        flowerPositions.push([center.x+Math.cos(a)*radius,center.z+Math.sin(a)*radius, .16+(i%7)*.027]);
+      }
+    }
+    const flowerCount=flowerPositions.length;
+    const flowerMesh=new THREE.SphereGeometry(1,8,6);
+    const petals=new THREE.InstancedMesh(flowerMesh,M(0xffffff,{roughness:.77}),flowerCount*5);
+    const centers=new THREE.InstancedMesh(flowerMesh,M(0xF5B633),flowerCount);
+    const leaves=new THREE.InstancedMesh(flowerMesh,M(0x4E912B),flowerCount*2);
+    const bloomColors=[0xFFF4D2,0xE795C7,0xFFE34F,0xF57D78,0xF7D8D8];
+    const flowerPart=new THREE.Object3D();
+    function placePart(parts,i,x,y,z,sx,sy,sz,angle=0){
+      flowerPart.position.set(x,y,z); flowerPart.scale.set(sx,sy,sz); flowerPart.rotation.y=angle;
+      flowerPart.updateMatrix(); parts.setMatrixAt(i,flowerPart.matrix);
+    }
+    flowerPositions.forEach(([x,z,y],i)=>{
+      placePart(centers,i,x,y+.028,z,.044,.038,.043);
+      for(let k=0;k<5;k++){
+        const a=k*Math.PI*2/5;
+        placePart(petals,i*5+k,x+Math.cos(a)*.071,y,z+Math.sin(a)*.071,.070,.023,.038,-a);
+        petals.setColorAt(i*5+k,new THREE.Color(bloomColors[i%bloomColors.length]));
+      }
+      for(const k of [0,1]) placePart(leaves,i*2+k,x+(k-.5)*.12,y*.44,z,.11,.035,.043,k*1.3);
+    });
+    root.add(petals,centers,leaves);
     // ① 地面:風車四周的泥土圓環、通往每畝田與橋頭的泥土小路
-    { const dirtT=tex(256,256,(c,w,h)=>{ c.fillStyle="#B98A5C"; c.fillRect(0,0,w,h); for(let i=0;i<500;i++){ c.fillStyle=["#A97A4E","#C79A6A","#9E7046"][i%3]; c.fillRect(Math.random()*w,Math.random()*h,3,3); } }); dirtT.wrapS=dirtT.wrapT=THREE.RepeatWrapping; dirtT.repeat.set(4,4);
+    { const dirtT=tex(256,256,(c,w,h)=>{ c.fillStyle="#D7AC72"; c.fillRect(0,0,w,h); for(let i=0;i<500;i++){ c.fillStyle=["#A97A4E","#C79A6A","#9E7046"][i%3]; c.fillRect(Math.random()*w,Math.random()*h,3,3); } }); dirtT.wrapS=dirtT.wrapT=THREE.RepeatWrapping; dirtT.repeat.set(4,4);
       const dm=new THREE.MeshStandardMaterial({map:dirtT,roughness:1});
       const ringM=new THREE.Mesh(new THREE.RingGeometry(3.2,6.4,64),dm); ringM.rotation.x=-Math.PI/2; ringM.position.y=.02; ringM.receiveShadow=true; root.add(ringM);
-      const strip=(deg,r0,r1,w)=>{ const p=new THREE.Mesh(new THREE.PlaneGeometry(w,r1-r0),dm); p.rotation.set(-Math.PI/2,0,-(BA+deg*D)); const m=loc(BA+deg*D,(r0+r1)/2); p.position.set(m.x,.021,m.z); p.receiveShadow=true; root.add(p); };
-      strip(0,6,I.R-1.4,2.4); for(let k=0;k<6;k++) strip(30+k*60,6,8.4,2.2); }
+      const strip=(deg,r0,r1,w)=>{ const p=new THREE.Mesh(new THREE.PlaneGeometry(w,r1-r0),dm); p.rotation.set(-Math.PI/2,0,BA+deg*D); const m=loc(BA+deg*D,(r0+r1)/2); p.position.set(m.x,.021,m.z); p.receiveShadow=true; root.add(p); };
+      strip(0,6,I.R-1.4,2.4); for(let k=0;k<6;k++) strip(30+k*60,6,8.4,2.2);
+      const stoneColors=[0xF2D7AC,0xE4BF8E,0xF8E0BA].map(color=>M(color,{roughness:.88}));
+      for(let i=0;i<19;i++){
+        const p=loc(BA,6.6+i*1.08);
+        const step=sph(root,1,stoneColors[i%3],p.x,.053,p.z,.75,.062,.4);
+        step.rotation.y=BA+Math.sin(i*1.61)*.22;
+      }
+    }
     // ② 中央大風車(白色塔身、紅屋頂、四片會轉的帆;門朝橋頭)
     const sails=new THREE.Group();
     { const g=new THREE.Group(); put(g,0,0,0);
       cyl(g,1.7,2.4,6.4,white,0,3.2,0,16); for(const y of [1.4,3.4,5.4]) cyl(g,2.42-y*.11,2.44-y*.11,.18,M(0xD9C9B0),0,y,0,16);
-      const roof=cone(g,2.15,2.0,M(0x8E3B2A,{roughness:.6}),0,7.4,0,16); roof.castShadow=true; sph(g,.25,M(0xD9A84E,{metalness:.6,roughness:.3}),0,8.5,0);
+      const roof=mesh(new THREE.LatheGeometry([
+        new THREE.Vector2(2.17,0),new THREE.Vector2(2.18,.17),new THREE.Vector2(1.90,.55),
+        new THREE.Vector2(1.50,1.02),new THREE.Vector2(.99,1.50),new THREE.Vector2(.47,1.87),new THREE.Vector2(.1,2.10)
+      ],36),windRoof,0,6.4,0,g); roof.castShadow=true;
+      cyl(g,2.22,2.22,.14,white,0,6.47,0,36); sph(g,.25,M(0xD9A84E,{metalness:.6,roughness:.3}),0,8.5,0);
       box(g,1.1,1.9,.2,wood2,0,.95,2.32); box(g,1.3,.12,.3,white,0,1.95,2.34);
       for(const [a,y] of [[.0,3.6],[1.6,2.4],[-1.6,4.6]]){ const r=2.4-y*.11; const w0=box(g,.55,.7,.1,M(0x5C8FB8,{roughness:.2}),Math.sin(a)*r,y,Math.cos(a)*r); w0.rotation.y=a; }
       const hub=cyl(g,.32,.32,.6,wood2,0,5.9,2.0,12); hub.rotation.x=Math.PI/2;
       sails.position.set(0,5.9,2.35); g.add(sails);
-      const canvasM=M(0xFFF8EC,{roughness:.9,side:THREE.DoubleSide});
+      const canvasM=M(0xFFF1D5,{roughness:.8,side:THREE.DoubleSide});
+      const seam=M(0xDB795E,{roughness:.72});
+      const sailMesh=new THREE.PlaneGeometry(1.14,3.38,5,12);
+      const sv=sailMesh.attributes.position;
+      for(let i=0;i<sv.count;i++){
+        const x=sv.getX(i),y=sv.getY(i);
+        sv.setX(i,x*(.86+.22*(y/3.38+.5)));
+        sv.setZ(i,.29*Math.cos(x*2.75)*Math.cos(y*.8));
+      }
+      sailMesh.computeVertexNormals();
       for(let k=0;k<4;k++){ const arm=new THREE.Group(); arm.rotation.z=k*Math.PI/2; sails.add(arm); box(arm,.16,4.4,.1,wood2,0,2.2,0);
-        const sail=box(arm,1.0,3.3,.04,canvasM,.6,2.6,-.03); for(let j=0;j<5;j++) box(arm,1.05,.05,.07,wood,.6,1.1+j*.75,0); }
+        mesh(sailMesh,canvasM,.64,2.64,.04,arm);
+        for(const x of [.11,1.17]) box(arm,.065,3.38,.07,seam,x,2.64,.055);
+        for(const y of [.96,4.31]) box(arm,1.13,.075,.09,wood,.64,y,.08); }
       g.userData.act="barn"; picks.push(g); }
     OBS.push({c:new THREE.Vector3(C.x,0,C.z),r:3.1});
     anim.push((dt,tt)=>{ sails.rotation.z-=dt*(ENV.raining()?1.4:.7); });
@@ -3170,8 +3285,15 @@ async function buildWorld(){
       for(const [x,z,r] of [[-.75,-.55,.75],[.75,-.55,.75],[-.6,1.25,.42],[.6,1.25,.42]]){ const w=cyl(g,r,r,.36,dark,x,r,z,18); w.rotation.z=Math.PI/2; const hb=cyl(g,r*.5,r*.5,.38,yl,x,r,z,12); hb.rotation.z=Math.PI/2; } },0);
     // 紅色大穀倉(白色交叉門框、乾草閣樓窗)
     const barn=deco(186,19.0,3.95,g=>{ box(g,6,3.4,4.6,red,0,1.7,0);
+      for(const x of [-2.91,2.91]) for(const z of [-2.29,2.29]) box(g,.18,3.38,.18,white,x,1.7,z);
+      for(const x of [-3.03,3.03]) for(let y=.43;y<3.4;y+=.46) box(g,.045,.055,4.46,redD,x,y,0);
+      for(const x of [-3.07,3.07]) for(const z of [-1.10,1.10]){
+        box(g,.09,.93,1.09,white,x,2.10,z);
+        box(g,.13,.69,.83,M(0x526E72,{roughness:.38}),x,2.10,z);
+        box(g,.16,.07,1.12,white,x,2.10,z);
+      }
       const sh=new THREE.Shape(); sh.moveTo(-3.15,0); sh.lineTo(0,1.9); sh.lineTo(3.15,0); sh.closePath(); for(const z of [2.3,-2.3]){ const gb=mesh(new THREE.ShapeGeometry(sh),red,0,3.4,z,g); if(z<0) gb.rotation.y=Math.PI; }
-      for(const s of [-1,1]){ const rp=box(g,3.65,.16,5.0,M(0x5A5F66,{roughness:.6}),s*1.55,4.35,0); rp.rotation.z=-s*.545; }
+      for(const s of [-1,1]){ const rp=box(g,3.65,.16,5.0,barnRoof,s*1.55,4.35,0); rp.rotation.z=-s*.545; }
       for(const x of [-.65,.65]){ box(g,1.25,2.4,.08,redD,x,1.2,2.33); box(g,1.25,.1,.1,white,x,2.4,2.36); box(g,1.25,.1,.1,white,x,.05,2.36); box(g,.1,2.4,.1,white,x-.62,1.2,2.36); box(g,.1,2.4,.1,white,x+.62,1.2,2.36);
         const d1=box(g,.08,2.7,.1,white,x,1.2,2.37); d1.rotation.z=.48; const d2=box(g,.08,2.7,.1,white,x,1.2,2.37); d2.rotation.z=-.48; }
       box(g,1.0,.9,.08,M(0x3A2418),0,3.9,2.33); box(g,1.1,.1,.1,white,0,4.4,2.36); for(let k=0;k<4;k++) box(g,.8,.08,.06,straw,(k%2-.5)*.2,3.55+k*.1,2.38);
@@ -3192,45 +3314,137 @@ async function buildWorld(){
       for(let k=0;k<16;k++){ const a=k/16*Math.PI*2; cyl(g,.04,.04,.8,wood,Math.cos(a)*2.15,.4,Math.sin(a)*2.15,6); }
       for(const y of [.3,.65]){ const rl=mesh(new THREE.TorusGeometry(2.15,.025,4,48),wood,0,y,0,g); rl.rotation.x=Math.PI/2; }
       const feed=new THREE.Mesh(new THREE.CircleGeometry(.5,12),M(0xE3C25C,{roughness:1})); feed.rotation.x=-Math.PI/2; feed.position.set(.3,.02,.7); g.add(feed);
-      [[0xFFFFFF,.9,.4],[0xC87B3A,-.2,1.2],[0xFFFFFF,-1.0,.3],[0x8A4A2A,.6,1.4]].forEach(([col,x,z],k)=>{ const h=new THREE.Group(); h.position.set(x,0,z); h.rotation.y=k*1.7; g.add(h);
-        sph(h,.22,M(col,{roughness:.8}),0,.36,0,1,.85,1.2); const hd=new THREE.Group(); hd.position.set(0,.55,.2); h.add(hd); sph(hd,.12,M(col,{roughness:.8}),0,0,0); const cm=box(hd,.03,.1,.12,M(0xE2463F),0,.12,0);
-        const bk=cone(hd,.04,.1,M(0xF2A62E),0,-.02,.14,6); bk.rotation.x=Math.PI/2; for(const sx of [-1,1]) sph(hd,.02,dark,sx*.07,.03,.08); for(const sx of [-1,1]) cyl(h,.015,.015,.2,M(0xF2A62E),sx*.07,.1,0,4);
-        const tl=cone(h,.1,.2,M(col,{roughness:.8}),0,.5,-.25,6); tl.rotation.x=-.6; hens.push({hd,ph:k*1.3}); }); });
-    anim.push((dt,tt)=>hens.forEach(H=>{ const k=(tt*1.3+H.ph)%3; H.hd.rotation.x=k<.5?Math.sin(k/.5*Math.PI)*.9:0; }));
+      [[0xFFFFFF,.9,.4],[0xC87B3A,-.2,1.2],[0xFFFFFF,-1.0,.3],[0x8A4A2A,.6,1.4]].forEach(([col,x,z],k)=>{
+        const hen=illustratedAnimals.hen(col);
+        hen.position.set(x,0,z); g.add(hen);
+        hens.push({hen,ph:k*1.3,side:k%2?1:-1});
+      }); });
+    anim.push((dt,tt)=>hens.forEach(({hen,ph,side})=>{
+      const k=(tt*1.3+ph)%3;
+      hen.userData.paint(side,k<.5?Math.sin(k/.5*Math.PI)*.78:0);
+    }));
     // 堆肥箱
     deco(100,25.2,1.15,g=>{ for(const [w,d,x,z] of [[1.4,.08,0,.66],[1.4,.08,0,-.66],[.08,1.4,.66,0],[.08,1.4,-.66,0]]) for(let k=0;k<3;k++) box(g,w,.18,d,wood,x,.15+k*.25,z);
       box(g,1.25,.5,1.25,M(0x4A3020,{roughness:1}),0,.42,0); sph(g,.1,M(0xF28A1E),.2,.72,.1); sph(g,.12,G1,-.2,.7,-.2,1,.4,1); box(g,.5,.4,.04,label("堆肥",128,96,"#F6E7C8","#5A3A1E",44),0,.6,.71); });
     // 蜂箱 ×3 + 繞著飛的蜜蜂
     const bees=[];
     deco(40,25.5,1.75,g=>{ [[-.8,0],[0,.25],[.8,0]].forEach(([x,z],k)=>{ box(g,.62,.3,.55,M(0x9C968C),x,.15,z); for(let j=0;j<3;j++) box(g,.6,.32,.5,M([0xF6E7C8,0xF2C94C,0xF6E7C8][j],{roughness:.7}),x,.46+j*.33,z); box(g,.72,.08,.62,white,x,1.46,z); box(g,.25,.04,.05,dark,x,.36,z+.26); });
-      const bm=M(0xF2C94C,{roughness:.5}); for(let k=0;k<10;k++){ const b=new THREE.Group(); sph(b,.06,bm,0,0,0,1,.8,1.3); box(b,.13,.02,.03,dark,0,0,0).rotation.y=0; const wg=sph(b,.05,new THREE.MeshBasicMaterial({color:0xFFFFFF,transparent:true,opacity:.6}),0,.05,0,1,.2,.8); g.add(b); bees.push({b,ph:k*.63,r:.6+(k%4)*.25,x:[-.8,0,.8][k%3]}); } });
-    anim.push((dt,tt)=>bees.forEach(B=>{ const a=tt*2.2+B.ph*3; B.b.position.set(B.x+Math.cos(a)*B.r,1.4+Math.sin(tt*3+B.ph)*.35,Math.sin(a)*B.r*.8); B.b.rotation.y=-a; }));
-    // 果樹:蘋果、柳丁、檸檬
-    const fruitTree=(deg,r,fm)=>deco(deg,r,1.35,g=>{ cyl(g,.18,.26,1.8,wood2,0,.9,0,8); sph(g,1.3,G0,0,2.5,0,1,.85,1); sph(g,.9,G2,.7,2.2,.3); sph(g,.85,G0,-.6,2.3,-.4);
-      for(let k=0;k<11;k++){ const a=k*2.3, y=2.0+((k*7)%5)*.22; sph(g,.12,fm,Math.cos(a)*1.15,y,Math.sin(a)*1.15); } });
-    fruitTree(334,17.8,RED); fruitTree(232,21.4,ORNG); fruitTree(70,21.8,YEL);
+      for(let k=0;k<10;k++){
+        const b=illustratedAnimals.bee(); g.add(b);
+        bees.push({b,ph:k*.63,r:.6+(k%4)*.25,x:[-.8,0,.8][k%3]});
+      } });
+    anim.push((dt,tt)=>bees.forEach(B=>{
+      const a=tt*2.2+B.ph*3;
+      B.b.position.set(B.x+Math.cos(a)*B.r,1.40+Math.sin(tt*3+B.ph)*.35,Math.sin(a)*B.r*.8);
+      B.b.userData.paint(Math.sin(a),Math.sin(tt*48+B.ph)*.78);
+    }));
+    // 樹是與地圖共用座標的手繪圖層，果樹仍有原本的碰撞半徑。
+    const groves=[];
+    const treeInk=new THREE.TextureLoader().load("img/storybook/oak.webp",map=>{
+      map.colorSpace=THREE.SRGBColorSpace;
+      for(const tree of groves)tree.visible=true;
+    });
+    function illustratedTree(g,size,tint){
+      const tree=new THREE.Sprite(new THREE.SpriteMaterial({map:treeInk,color:tint,
+        transparent:true,alphaTest:.47,toneMapped:false}));
+      tree.center.set(.5,.015); tree.scale.set(size,size*.98,1);
+      tree.visible=false; g.add(tree); groves.push(tree);
+    }
+    const fruitTree=(deg,r,fm,tint)=>deco(deg,r,1.35,g=>{
+      illustratedTree(g,3.6,tint);
+      for(let k=0;k<9;k++){
+        const angle=k*2.3, y=1.7+((k*7)%5)*.29;
+        sph(g,.105,fm,Math.cos(angle)*.68,y,Math.sin(angle)*.47);
+      }
+    });
+    fruitTree(334,17.8,RED,0xffebc3); fruitTree(232,21.4,ORNG,0xe3edc0); fruitTree(70,21.8,YEL,0xf3edbf);
+    for(const [deg,r,size,tint] of [[19,27.1,2.65,0xe6e7b1],[96,25.5,3.75,0xdfedc0],
+      [120,23.8,2.75,0xe8e9bd],[175,26.8,3.4,0xe3e4af],[227,25.9,2.70,0xe4ecc1],
+      [251,26.7,3.75,0xefe8b1],[321,25.6,3.8,0xe8e8b8],[349,26.1,2.6,0xe4e6bc]])
+      deco(deg,r,size*.23,g=>illustratedTree(g,size,tint));
     /* ⑦ 牧場(島的後側):後面一座走得進去的馬廄(三格馬房、乾草、馬鞍、刷子,前面是大門),前面一片草地;
        馬「栗子」、乳牛「牛奶」、驢子「阿驢」、三隻綿羊、三隻小白兔在草地上吃草散步。邊境牧羊犬「阿邊」繞著草地巡邏,
        有動物走出草地就跑到牠後面把牠趕回來。動物都是會動的障礙物(小麻、寵物會繞開),牠們自己走路也用 solidPush() 避開所有東西、小麻與彼此。 */
     const RANCH=290, PAST_R=16.6, PAST_RAD=5.4;
     const PC=new THREE.Vector3(C.x,0,C.z).add(loc(BA+RANCH*D,PAST_R));
-    { const gm=new THREE.Mesh(new THREE.CircleGeometry(PAST_RAD+1.6,40),new THREE.MeshStandardMaterial({color:0x8CCB5E,roughness:1})); gm.rotation.x=-Math.PI/2; const p=loc(BA+RANCH*D,PAST_R); gm.position.set(p.x,.023,p.z); gm.receiveShadow=true; root.add(gm);
+    { const pastureMap=meadow.clone(); pastureMap.repeat.set(1.4,1.4); pastureMap.needsUpdate=true; meadowMaps.push(pastureMap);
+      const gm=new THREE.Mesh(new THREE.CircleGeometry(PAST_RAD+1.6,40),M(0xDCF5BD,{map:pastureMap,roughness:1})); gm.rotation.x=-Math.PI/2; const p=loc(BA+RANCH*D,PAST_R); gm.position.set(p.x,.023,p.z); gm.receiveShadow=true; root.add(gm);
       const fl=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.09,0),M(0xFFFFFF,{flatShading:true}),60), q=new THREE.Object3D(); let sd=11; const rn=()=>{ sd=(sd*16807)%2147483647; return (sd-1)/2147483646; };
       for(let k=0;k<60;k++){ const a=rn()*Math.PI*2, r=Math.sqrt(rn())*(PAST_RAD+1.2); q.position.set(p.x+Math.cos(a)*r,.1,p.z+Math.sin(a)*r); q.updateMatrix(); fl.setMatrixAt(k,q.matrix); fl.setColorAt(k,new THREE.Color([0xFFFFFF,0xFFE066,0xFF9EC4][k%3])); } root.add(fl); }
     // 草地邊的水槽、乾草架
     deco(RANCH-16,21.6,1.05,g=>{ box(g,1.7,.55,.7,wood2,0,.3,0); box(g,1.55,.06,.55,M(0x3C7FB0,{roughness:.1,metalness:.2}),0,.56,0); });
     deco(RANCH+16,21.6,1.05,g=>{ for(const x of [-.7,.7]) box(g,.12,1.4,.12,wood2,x,.7,0); box(g,1.6,.12,.7,wood,0,1.35,0); const hm=M(0xE3C25C,{roughness:1}); sph(g,.55,hm,0,1.55,0,1.4,.6,.8);
       for(let k=0;k<6;k++) box(g,.05,.9,.05,wood,-.6+k*.24,.9,.3); });
-    // 馬廄:木板牆、白色收邊、紅色斜屋頂(人在裡面時屋頂變透明),前面中間是大門
-    const SR_=25.4, sphi=BA+RANCH*D, stable=new THREE.Group(); put(stable,RANCH,SR_);
-    { const g=stable, plank=new THREE.MeshStandardMaterial({roughness:.85,map:tex(256,128,(c,w,h)=>{ c.fillStyle="#A8743F"; c.fillRect(0,0,w,h); for(let i=0;i<8;i++){ c.fillStyle=i%2?"#9C6A38":"#B07C46"; c.fillRect(0,i*h/8,w,h/8-2); c.fillStyle="rgba(60,30,10,.5)"; c.fillRect(0,(i+1)*h/8-2,w,2); } })}), H=3.0;
-      box(g,8.9,.1,4.9,M(0xD8B25A,{roughness:1}),0,.05,0);                                   // 地上鋪乾草
-      box(g,9,H,.2,plank,0,H/2,-2.4); for(const x of [-4.4,4.4]) box(g,.2,H,5,plank,x,H/2,0);   // 後牆、兩側牆
-      for(const x of [-2.95,2.95]) box(g,2.9,H,.2,plank,x,H/2,2.4);                            // 前牆(中間留大門)
-      box(g,3.0,.55,.2,plank,0,H-.27,2.4);
-      for(const [x,z] of [[-4.45,2.45],[4.45,2.45],[-4.45,-2.45],[4.45,-2.45],[-1.5,2.45],[1.5,2.45]]) box(g,.18,H,.18,white,x,H/2,z);
-      for(const s of [-1,1]){ const d=box(g,1.35,2.3,.08,redD,s*2.2,1.15,2.62); d.rotation.y=s*.25; const x1=box(g,.07,2.4,.1,white,s*2.2,1.15,2.67); x1.rotation.set(0,s*.25,.5); const x2=box(g,.07,2.4,.1,white,s*2.2,1.15,2.67); x2.rotation.set(0,s*.25,-.5); }   // 打開的兩扇門
-      box(g,3.2,.6,.08,label("🐴 好麻吉牧場 馬廄",512,96,"#FFF4DC","#8E2420",52),0,H+.15,2.52);
+    // 木造馬廄：雙坡屋頂、遮棚與通往牧場的小圍場。
+    const stableRadius=24.65, stableYaw=BA+RANCH*D, stable=new THREE.Group();
+    put(stable,RANCH,stableRadius);
+    const stableSize=new THREE.Vector3(1.34,1.16,1.10);
+    stable.scale.copy(stableSize);
+    const penSides=[[-4.1,3.0,-4.1,7.15],[4.1,3.0,4.1,7.15],[-4.1,7.15,-1.46,7.15],[1.46,7.15,4.1,7.15]];
+    { const g=stable, H=3.12;
+      const timber=M(0x69462E,{roughness:.88}), trim=M(0x8D6240,{roughness:.86});
+      const rail=M(0xC89A62,{roughness:.82}), hardware=M(0x55483B,{roughness:.70});
+      function siding(width,height,horizontal=false){
+        const map=tex(Math.ceil(width*104),Math.ceil(height*104),(c,w,h)=>{
+          const span=horizontal?h:w, reach=horizontal?w:h;
+          const palette=["#9C633F","#A77047","#B0784D","#915D40","#A26742","#B17A50"];
+          if(horizontal){ c.translate(w,0); c.rotate(Math.PI/2); }
+          c.fillStyle="#654431"; c.fillRect(0,0,span,reach);
+          for(let i=0,x=0;x<span;i++,x+=24){
+            c.fillStyle=palette[i%palette.length]; c.fillRect(x,0,23,reach);
+            c.fillStyle="#edd2a348"; c.fillRect(x+1,0,1,reach);
+            for(let j=0;j<3;j++){
+              c.strokeStyle=j%2?"#4b302333":"#e0ad7642"; c.lineWidth=1;
+              const r=(i*83+j*41)%(Math.max(40,reach-18)), lx=x+5+j*5;
+              c.beginPath(); c.moveTo(lx,r); c.quadraticCurveTo(lx-3,r+19,lx+1,r+42); c.stroke();
+            }
+          }
+        });
+        return M(0xffffff,{map,roughness:.92});
+      }
+      box(g,8.9,.1,4.9,M(0xD8B25A,{roughness:1}),0,.05,0);
+      box(g,9,H,.2,siding(9,H),0,H/2,-2.4);
+      const sideWall=siding(5,H), frontWall=siding(2.9,H);
+      for(const x of [-4.4,4.4]) box(g,.2,H,5,sideWall,x,H/2,0);
+      for(const x of [-2.95,2.95]) box(g,2.9,H,.2,frontWall,x,H/2,2.4);
+      box(g,3.0,.55,.2,siding(3,.55,true),0,H-.27,2.4);
+      for(const [x,z] of [[-4.45,2.45],[4.45,2.45],[-4.45,-2.45],[4.45,-2.45],[-1.51,2.45],[1.51,2.45]])
+        box(g,.17,H,.18,trim,x,H/2,z);
+      for(const z of [-2.46,2.50]){
+        box(g,9,.19,.13,timber,0,.135,z);
+        box(g,9,.19,.13,trim,0,H-.18,z);
+      }
+      // 側面雙木門、牆上繩圈和圍場內的乾草槽。
+      const sideDoor=siding(1.45,2.22);
+      for(const side of [-1,1]){
+        box(g,.12,2.20,1.24,sideDoor,-4.54,1.16,side*.63);
+        box(g,.13,2.27,.07,timber,-4.62,1.16,side*1.27);
+        const brace=box(g,.13,1.56,.11,trim,-4.63,.89,side*.63);
+        brace.rotation.x=side*.65;
+        box(g,.12,.09,.19,hardware,-4.66,1.25,side*.18);
+      }
+      box(g,.14,.14,2.62,timber,-4.63,2.29,0);
+      box(g,1.27,.14,.12,timber,-2.87,1.63,2.57);
+      const rope=M(0xCAA15A,{roughness:.91});
+      for(let i=0;i<3;i++){
+        const coil=mesh(new THREE.TorusGeometry(.17,.036,7,18,Math.PI*1.9),rope,-3.29+i*.42,1.37,2.65,g);
+        coil.scale.y=1.22; coil.rotation.z=i*.29;
+      }
+      for(const [x0,z0,x1,z1] of penSides){
+        const dx=x1-x0,dz=z1-z0, length=Math.hypot(dx,dz), bands=Math.ceil(length/1.4);
+        for(const y of [.42,.98]){
+          const bar=box(g,length,.105,.090,rail,(x0+x1)/2,y,(z0+z1)/2);
+          bar.rotation.y=-Math.atan2(dz,dx);
+        }
+        for(let j=0;j<=bands;j++){
+          const t=j/bands;
+          box(g,.15,1.27,.15,rail,x0+dx*t,.635,z0+dz*t);
+        }
+      }
+      const hay=M(0xC8AA55,{roughness:1});
+      box(g,.98,.43,.62,timber,3.14,.37,3.86);
+      box(g,.86,.11,.50,hay,3.14,.60,3.86);
+      for(const x of [2.71,3.57]) box(g,.16,.57,.66,trim,x,.35,3.86);
       // 三格馬房:隔板、橫桿、名牌、乾草架與乾草、水桶
       [["🐴 栗子",-2.9],["🫏 阿驢",0],["🐄 牛奶",2.9]].forEach(([nm,x],k)=>{ if(k<2) box(g,.12,1.4,1.5,wood2,x+1.45,.7,-1.6);
         box(g,2.6,.1,.1,wood2,x,1.05,-.85); box(g,1.1,.32,.05,label(nm,256,72,"#F6E7C8","#5A3A1E",44),x,2.2,-2.27);
@@ -3243,168 +3457,77 @@ async function buildWorld(){
       const hs=mesh(new THREE.TorusGeometry(.18,.045,6,14,Math.PI*1.4),metal,0,2.62,-2.25,g); hs.rotation.z=-Math.PI*.2-Math.PI/2;
       const lamp=sph(g,.13,new THREE.MeshStandardMaterial({color:0xFFF3D6,emissive:0xFFC864,emissiveIntensity:.8}),0,2.4,.6); stable.userData.lamp=lamp;
       // 屋頂
-      const roofG=new THREE.Group(); g.add(roofG); const rm=M(0xA8382F,{roughness:.6}), gm=M(0xA8743F,{roughness:.85});
-      for(const s of [-1,1]){ const rp=box(roofG,9.6,.14,3.0,rm,0,H+.75,s*1.3); rp.rotation.x=s*.5; }
-      const sh=new THREE.Shape(); sh.moveTo(-2.5,0); sh.lineTo(0,1.35); sh.lineTo(2.5,0); sh.closePath();
-      for(const x of [-4.5,4.5]){ const gb=mesh(new THREE.ShapeGeometry(sh),gm,x,H,0,roofG); gb.rotation.y=Math.PI/2; gb.material.side=THREE.DoubleSide; }
-      const ridge=box(roofG,9.7,.16,.2,white,0,H+1.4,0);
-      const vane=new THREE.Group(); vane.position.set(0,H+1.5,0); roofG.add(vane); cyl(vane,.03,.03,.9,dark,0,.45,0,6); box(vane,.6,.25,.04,dark,.1,.85,0);
-      stable.userData.roofM=[]; roofG.traverse(o=>{ if(o.isMesh&&!stable.userData.roofM.includes(o.material)){ o.material.transparent=true; stable.userData.roofM.push(o.material); } }); }
+      const roofG=new THREE.Group(); g.add(roofG); const gm=siding(5,1.82,true);
+      gm.side=THREE.DoubleSide;
+      for(const side of [-1,1]){
+        const roof=side>0?[stableRoof,stableRoof,stableFrontRoof,stableRoof,stableRoof,stableRoof]:stableRoof;
+        const panel=box(roofG,9.72,.14,3.34,roof,0,H+.87,side*1.32);
+        panel.rotation.x=side*.61;
+        if(side>0)panel.name="stable-roof-lettering";
+      }
+      const sh=new THREE.Shape(); sh.moveTo(-2.5,0); sh.lineTo(0,1.82); sh.lineTo(2.5,0); sh.closePath();
+      const gable=new THREE.ShapeGeometry(sh);
+      const gablePos=gable.attributes.position, gableUV=gable.attributes.uv;
+      for(let i=0;i<gablePos.count;i++) gableUV.setXY(i,(gablePos.getX(i)+2.5)/5,gablePos.getY(i)/1.82);
+      for(const x of [-4.5,4.5]){
+        const gb=mesh(gable,gm,x,H,0,roofG); gb.rotation.y=Math.PI/2;
+        const wallSide=Math.sign(x);
+        box(roofG,.12,.65,.60,timber,x+wallSide*.045,H+.57,0);
+        box(roofG,.13,.48,.43,dark,x+wallSide*.112,H+.57,0);
+        box(roofG,.14,.06,.53,trim,x+wallSide*.131,H+.28,0);
+      }
+      box(roofG,9.85,.14,.21,trim,0,H+1.85,0);
+      const canopy=box(roofG,9.54,.13,1.55,stableRoof,0,2.92,2.89);
+      canopy.rotation.x=.23;
+      box(roofG,9.54,.12,.09,timber,0,2.74,3.64);
+      for(const x of [-4.41,4.41]) box(roofG,.14,2.76,.14,trim,x,1.38,3.60);
+      const sideAwning=box(roofG,1.03,.10,5.29,stableRoof,-4.81,2.66,0);
+      sideAwning.rotation.z=.22;
+      for(const x of [-4.83,4.83]) for(const side of [-1,1]){
+        const edge=box(roofG,.13,.16,3.40,timber,x,H+.87,side*1.32); edge.rotation.x=side*.61;
+      }
+      const fadingRoofMaterials=new Set();
+      roofG.traverse(object=>{
+        if(!object.isMesh)return;
+        const materials=Array.isArray(object.material)?object.material:[object.material];
+        for(const material of materials){
+          material.transparent=true;
+          fadingRoofMaterials.add(material);
+        }
+      });
+      stable.userData.roofM=[...fadingRoofMaterials]; }
     shadowy(stable); stable.userData.act="stable"; picks.push(stable);
-    const SC=new THREE.Vector3(C.x,0,C.z).add(loc(sphi,SR_));
-    const SBB=mkBld({name:"馬廄",I,c:SC,yaw:sphi+Math.PI,in:[-3.3,3.3,-.6,2.0],out:[-4.95,4.95,-2.95,2.95],dw:1.0,dz0:1.4,dz1:3.5,shells:[[-3,0,3.0],[0,0,3.0],[3,0,3.0]],g:stable,cam:{box:[-4.0,4.0,-2.0,2.0],y0:4.8,y1:5.3,back:true}});
+    const stableCenter=new THREE.Vector3(C.x,0,C.z).add(loc(stableYaw,stableRadius));
+    const {x:stableX,y:stableY,z:stableZ}=stableSize;
+    const footprint=([x0,x1,z0,z1])=>[x0*stableX,x1*stableX,z0*stableZ,z1*stableZ];
+    const SBB=mkBld({name:"馬廄",I,c:stableCenter,yaw:stableYaw+Math.PI,
+      in:footprint([-3.3,3.3,-.6,2.0]),out:footprint([-4.95,4.95,-2.95,2.95]),
+      dw:stableX,dz0:1.4*stableZ,dz1:3.5*stableZ,
+      shells:[[-4.0,0,3.35],[0,0,3.15],[4.0,0,3.35]],g:stable,
+      cam:{box:footprint([-4.0,4.0,-2.0,2.0]),y0:4.8*stableY,y1:5.3*stableY,back:true}});
+    for(const [x0,z0,x1,z1] of penSides){
+      const dx=(x1-x0)*stableX,dz=(z1-z0)*stableZ;
+      const n=Math.ceil(Math.hypot(dx,dz)/.68);
+      for(let j=0;j<=n;j++)OBS.push({c:SBB.toW({x:x0*stableX+dx*j/n,z:z0*stableZ+dz*j/n}),r:.44,o:stable});
+    }
     let sRoofA=1;
-    // 動物模型(原創、照真實比例):平滑的身體、有關節的腿(大腿、小腿、蹄)、頭頸分開做;頭朝 +z
-    const _up=new THREE.Vector3(0,1,0), _v1=new THREE.Vector3();
-    const ell=(par,m,x,y,z,sx,sy,sz,rx=0)=>{ const o=new THREE.Mesh(new THREE.SphereGeometry(1,22,16),m); o.position.set(x,y,z); o.scale.set(sx,sy,sz); o.rotation.x=rx; par.add(o); return o; };
-    // 平滑雕塑:把一顆球沿 z 軸拉長,依 W(寬)、HT(上半高)、HB(下半高)、yc(中線高低)六個取樣點變形;col(t,nx,ny,c) 可以直接上色(白斑、口鼻)
-    const sF=(A,t)=>{ const u=Math.min(.9999,Math.max(0,t))*(A.length-1), i=Math.floor(u), k=u-i, s=(1-Math.cos(k*Math.PI))/2; return A[i]+(A[i+1]-A[i])*s; };
-    const sCap=z=>Math.sqrt(Math.max(0,1-Math.pow(Math.abs(z),3)));
-    // 雕塑表面上的一點(t:0 後端→1 前端;th:從正上方量起的角度,往右為正);off 往外推一點(貼在表面的皮帶、眼睛用)
-    const sPt=(o,t,th,off=0,dz=0)=>{ const z=2*t-1, c=sCap(z), nx=Math.sin(th), ny=Math.cos(th); return new THREE.Vector3(nx*(sF(o.W,t)*c+off), sF(o.yc,t)+ny*((ny>0?sF(o.HT,t):sF(o.HB,t))*c+off), z*o.L/2+dz); };
-    // 一片頭髮(鬃毛、瀏海):貼著雕塑表面,從 th0(t) 蓋到 th1(t),off(t,u) 是離表面的厚度;一條一條深淺交錯的髮絲顏色
-    const hairSheet=(par,o,M4,t0,t1,th0,th1,off,c1,c2,NI=40,NJ=10)=>{ const P=[],C=[],I=[], A=new THREE.Color(c1), B=new THREE.Color(c2), cc=new THREE.Color();
-      for(let i=0;i<=NI;i++){ const t=t0+(t1-t0)*i/NI; for(let j=0;j<=NJ;j++){ const u=j/NJ, th=th0(t)+(th1(t)-th0(t))*u, p=sPt(o,t,th,off(t,u)); if(M4) p.applyMatrix4(M4); P.push(p.x,p.y,p.z);
-          cc.copy(A).lerp(B,.5+.5*Math.sin(i*2.1+Math.sin(i*.7)*2)); cc.multiplyScalar(.82+.18*u); C.push(cc.r,cc.g,cc.b); } }
-      for(let i=0;i<NI;i++) for(let j=0;j<NJ;j++){ const a=i*(NJ+1)+j, b=a+NJ+1; I.push(a,b,a+1, a+1,b,b+1); }
-      const G=new THREE.BufferGeometry(); G.setAttribute("position",new THREE.Float32BufferAttribute(P,3)); G.setAttribute("color",new THREE.Float32BufferAttribute(C,3)); G.setIndex(I); G.computeVertexNormals();
-      const m=new THREE.Mesh(G,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.42,side:THREE.DoubleSide})); par.add(m); return m; };
-    const sculpt=(o,col)=>{ const G=new THREE.SphereGeometry(1,64,40); G.rotateX(Math.PI/2); const P=G.attributes.position, n=P.count, cols=col?new Float32Array(n*3):null, cc=new THREE.Color();
-      const f=sF;
-      for(let i=0;i<n;i++){ const x=P.getX(i), y=P.getY(i), z=P.getZ(i), rho=Math.hypot(x,y), nx=rho>1e-6?x/rho:0, ny=rho>1e-6?y/rho:0, t=(z+1)/2, cap=sCap(z);
-        P.setXYZ(i,nx*f(o.W,t)*cap, f(o.yc,t)+ny*(ny>0?f(o.HT,t):f(o.HB,t))*cap, z*o.L/2); if(cols){ col(t,nx,ny,cc); cols[i*3]=cc.r; cols[i*3+1]=cc.g; cols[i*3+2]=cc.b; } }
-      if(cols) G.setAttribute("color",new THREE.BufferAttribute(cols,3)); G.computeVertexNormals(); return G; };
-    const limb=(par,m,a,b,r0,r1,joint=true)=>{ const A=new THREE.Vector3(...a), B=new THREE.Vector3(...b), d=_v1.copy(B).sub(A), L=d.length();
-      const o=new THREE.Mesh(new THREE.CylinderGeometry(r1,r0,L,14),m); o.position.copy(A).add(B).multiplyScalar(.5); o.quaternion.setFromUnitVectors(_up,d.normalize()); par.add(o);
-      if(joint){ const j=new THREE.Mesh(new THREE.SphereGeometry(r1,14,10),m); j.position.copy(B); par.add(j); } return o; };
-    // 卡通寫實風的大眼睛:白色眼白、有顏色的虹膜、黑瞳孔、兩點反光、上眼皮(和臉同色)與睫毛;out:眼睛往兩側轉的角度
-    const EYE_W=M(0xFFFDF8,{roughness:.2}), EYE_P=M(0x0A0605,{roughness:.1}), EYE_H=new THREE.MeshBasicMaterial({color:0xFFFFFF}), EYE_L=M(0x1A100A,{roughness:.6});
-    const eye=(par,x,y,z,s,o={})=>{ for(const sx of [-1,1]){ const g=new THREE.Group(); g.position.set(sx*x,y,z); g.rotation.y=sx*(o.out??1.0); if(o.pitch) g.rotation.x=o.pitch; par.add(g);
-        const sc=new THREE.Mesh(new THREE.SphereGeometry(s,18,14),EYE_W); sc.scale.z=.6; g.add(sc);
-        const ir=new THREE.Mesh(new THREE.SphereGeometry(s*(o.irisK||.72),16,12),M(o.iris||0x5A3418,{roughness:.15})); ir.position.z=s*.28; ir.scale.z=.55; g.add(ir);
-        const pu=new THREE.Mesh(new THREE.SphereGeometry(s*(o.pupK||.4),14,10),EYE_P); pu.position.z=s*.5; pu.scale.z=.45; g.add(pu);
-        const h1=new THREE.Mesh(new THREE.SphereGeometry(s*.17,8,6),EYE_H); h1.position.set(-sx*s*.22,s*.28,s*.68); g.add(h1);
-        const h2=new THREE.Mesh(new THREE.SphereGeometry(s*.08,6,5),EYE_H); h2.position.set(sx*s*.2,-s*.25,s*.66); g.add(h2);
-        if(o.lid){ const lid=new THREE.Mesh(new THREE.SphereGeometry(s*1.1,18,8,0,Math.PI*2,0,Math.PI*(o.lidA||.36)),o.lid); lid.rotation.x=o.lidR??.5; lid.scale.z=.66; g.add(lid);
-          const ar=Math.PI*.75, ls=new THREE.Mesh(new THREE.TorusGeometry(s*1.02,s*.07,4,14,ar),EYE_L); ls.rotation.set(o.lidR??.5,0,(Math.PI-ar)/2); ls.position.z=s*.12; ls.scale.z=.7; g.add(ls); } } };
-    // 一條腿:從髖(肩)往下,大腿 → 膝(飛節)→ 小腿 → 蹄;回傳可以擺動的關節群組
-    const leg=(par,x,y,z,o)=>{ const h=new THREE.Group(); h.position.set(x,y,z); par.add(h); const L=y, kz=o.hind?-.16:.04, ky=-L*(o.hind?.42:.5);
-      limb(h,o.m,[0,.05,0],[0,ky,kz],o.r0,o.r1); limb(h,o.m2||o.m,[0,ky,kz],[0,-L+(o.hh||.12),o.hind?.02:0],o.r1*.9,o.r2,false);
-      if(o.sock){ limb(h,o.sock,[0,-L+(o.hh||.12)+.28,o.hind?.02:0],[0,-L+(o.hh||.12),o.hind?.02:0],o.r2*1.08,o.r2*1.1,false); }
-      if(o.hoof){ const f=new THREE.Mesh(new THREE.CylinderGeometry(o.r2*1.15,o.r2*1.4,o.hh||.12,12),o.hoof); f.position.set(0,-L+(o.hh||.12)/2,o.hind?.03:.01); h.add(f); }
-      else { const f=ell(h,o.m2||o.m,0,-L+.06,.06,o.r2*1.3,.07,o.r2*2.2); }
-      return h; };
-    const ANB={
-      // 馬(栗色、深色鬃毛與尾巴、額頭白斑、白襪;背上有馬鞍,可以騎)
-      horse:()=>{ const g=new THREE.Group(), C0=0xA3552A, b=M(C0,{roughness:.38,metalness:.03}), dk=M(0x5A220F,{roughness:.42}), dk2=M(0x76321A,{roughness:.4}), wt=M(0xF6F1E8,{roughness:.6}), hf=M(0x3A3028,{roughness:.6});
-        // 身體:一整塊平滑的身軀(圓圓的臀部、微凹的背、肩隆、深胸、肚子)
-        const BODY={L:2.75,W:[.4,.5,.49,.45,.47,.47,.34],HT:[.38,.5,.49,.41,.45,.5,.38],HB:[.42,.55,.6,.62,.6,.58,.42],yc:[.03,.06,.03,-.02,0,.06,.02]};
-        const bm=new THREE.Mesh(sculpt(BODY,(t,nx,ny,c)=>{ if(ny<-.55&&t>.25&&t<.85) c.setHex(0xB5683A); else c.setHex(C0); }),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.38,metalness:.03})); bm.position.set(0,1.98,-.02); g.add(bm);
-        const legs=[[-.25,1.85,.92,0],[.25,1.85,.92,0],[-.27,1.9,-.95,1],[.27,1.9,-.95,1]].map(([x,y,z,h],i)=>{ const L=leg(g,x,y,z,{m:b,r0:h?.24:.2,r1:h?.1:.088,r2:.074,hind:!!h,hoof:hf,hh:.15,sock:i===0||i===3?wt:null});
-          ell(L,b,0,h?-.28:-.3,h?-.05:.02,h?.22:.17,h?.52:.42,h?.28:.2); return L; });   // 前臂、大腿的肌肉
-        // 脖子:平滑往上拱的頸
-        const hd=new THREE.Group(); hd.position.set(0,2.3,1.05); g.add(hd);
-        const NECK={L:1.3,W:[.32,.28,.23,.19,.17,.16],HT:[.32,.31,.28,.23,.19,.17],HB:[.36,.29,.21,.17,.16,.16],yc:[0,.02,.03,.03,.02,.01]};
-        const nk=new THREE.Mesh(sculpt(NECK),b); nk.position.set(0,.38,.22); nk.rotation.x=-1.0; hd.add(nk);
-        // 鬃毛:一整片蓬鬆的長髮從頸背垂到右側(髮尾參差、微微翹起),左側露出一點
-        const nkM=new THREE.Matrix4().compose(nk.position,nk.quaternion,new THREE.Vector3(1,1,1));
-        hairSheet(hd,NECK,nkM,.06,.97,t=>-.35,t=>2.15+.38*Math.sin(t*26)+.2*Math.sin(t*9)-.35*t,(t,u)=>.1*(1-u)+.04+.26*u*u*(1-.4*t),0x5A220F,0x8A3A1C,64,14);
-        hairSheet(hd,NECK,nkM,.1,.95,t=>.2,t=>1.7+.3*Math.sin(t*19+1),(t,u)=>.06+.2*u*u,0x6A2A12,0x9A4522,48,10);
-        hairSheet(hd,NECK,nkM,.06,.97,t=>.05,t=>-.55-.15*Math.sin(t*21),(t,u)=>.06*(1-u)+.025,0x5A220F,0x7A321A,40,6);
-        // 頭:一整塊平滑雕塑的馬頭(寬額頭、圓臉頰、修長鼻樑、軟軟的大口鼻);白斑與口鼻顏色直接畫在頭上
-        const head=new THREE.Group(); head.position.set(0,.92,.58); head.rotation.x=.9; head.scale.setScalar(1.42); hd.add(head);
-        const HC={L:.9,W:[.2,.215,.19,.15,.135,.135],HT:[.16,.16,.125,.1,.1,.105],HB:[.22,.27,.2,.12,.115,.12],yc:[.05,.03,0,-.03,-.05,-.07]}, HZ=.33;
-        const hm=new THREE.Mesh(sculpt(HC,(t,nx,ny,c)=>{ if(t>.84) c.setHex(0x6B3826); else if(ny>.6&&Math.abs(nx)<.19+(t>.55?.1:0)&&t>.14) c.setHex(0xF6F1E8); else if(ny<-.6&&t>.62) c.setHex(0x8C4824); else c.setHex(C0); }),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.36,metalness:.03})); hm.position.z=HZ; head.add(hm);
-        const HP=(t,th,off=0)=>sPt(HC,t,th,off,HZ);
-        const nos=M(0x24130D,{roughness:.5}), lea=M(0x4A2814,{roughness:.42}), brass=M(0xD9A84E,{metalness:.8,roughness:.22}), inE=M(0x3A1C10,{roughness:.8});
-        for(const sx of [-1,1]){ const np=HP(.93,sx*1.25); const n=ell(head,nos,np.x,np.y,np.z,.028,.048,.02); n.rotation.set(0,sx*.6,sx*.5);   // 鼻孔
-          const ep=HP(.06,sx*.5,-.02); const ear=new THREE.Mesh(new THREE.ConeGeometry(.085,.26,16),b); ear.scale.set(1,1,.55); ear.position.set(ep.x,ep.y+.1,ep.z); ear.rotation.set(-.15,sx*.4,-sx*.3); head.add(ear);   // 葉子形的耳朵
-          const ei=new THREE.Mesh(new THREE.ConeGeometry(.058,.2,12),inE); ei.scale.set(1,1,.35); ei.position.set(ep.x,ep.y+.095,ep.z+.025); ei.rotation.set(-.15,sx*.4,-sx*.3); head.add(ei); }
-        { const mp=HP(.9,Math.PI); ell(head,M(0x4A2618,{roughness:.6}),0,mp.y+.03,mp.z-.03,.1,.012,.06); }   // 嘴巴
-        // 瀏海:從兩耳之間往前蓋在額頭上
-        { const hm4=new THREE.Matrix4().makeTranslation(0,0,HZ); hairSheet(head,HC,hm4,.0,.3,t=>-.55+.9*t,t=>.55-.9*t,(t,u)=>.035+.02*Math.sin(u*Math.PI),0x5A220F,0x8A3A1C,20,10); }
-        { const p=HP(.03,0,.01); const tuft=ell(head,dk,0,p.y+.05,p.z+.02,.05,.07,.06); tuft.rotation.x=.4; }
-        // 又大又亮的眼睛(嵌在臉上,看向前方)
-        { const p=HP(.3,1.05,-.045); eye(head,p.x,p.y,p.z,.072,{iris:0x4A220C,lid:b,out:.9,lidA:.16,lidR:-.1,pitch:-.75,irisK:.8,pupK:.5}); }
-        // 籠頭(皮革)貼著臉:額帶、頰帶、鼻帶、喉帶,鼻帶兩側黃銅環
-        const strap=(pts,r=.016)=>{ const c=new THREE.CatmullRomCurve3(pts); const m=new THREE.Mesh(new THREE.TubeGeometry(c,pts.length*8,r,6,false),lea); head.add(m); };
-        strap([-1.45,-1,-.5,0,.5,1,1.45].map(th=>HP(.1,th,.012)));                                                     // 額帶
-        strap(Array.from({length:17},(_,k)=>HP(.64,k/16*Math.PI*2,.014)),.02);                                            // 鼻帶
-        for(const sx of [-1,1]){ strap([HP(.04,sx*.9,.012),HP(.12,sx*1.55,.012),HP(.3,sx*1.95,.012),HP(.5,sx*1.85,.012),HP(.64,sx*1.75,.014)]);   // 頰帶(從耳後、眼睛下方到鼻帶)
-          strap([HP(.06,sx*1.3,.012),HP(.08,sx*2.3,.012),HP(.1,Math.PI,.012)]);                                         // 喉帶
-          const rp=HP(.64,sx*1.75,.03); const rg=new THREE.Mesh(new THREE.TorusGeometry(.05,.014,8,18),brass); rg.position.copy(rp); rg.rotation.y=Math.PI/2; head.add(rg);
-          const rv=new THREE.Mesh(new THREE.SphereGeometry(.022,10,8),brass); rv.position.copy(HP(.1,sx*1.45,.02)); head.add(rv); }
-        { const rr=new THREE.Mesh(new THREE.TorusGeometry(.045,.013,8,16),brass); rr.position.copy(HP(.64,Math.PI,.05)); head.add(rr); }
-        // 馬鞍、鞍墊、韁繩
-        ell(g,M(0x2E5A8A,{roughness:.9}),0,2.5,.05,.56,.08,.48); const sd=ell(g,M(0x5A2E14,{roughness:.45}),0,2.58,.05,.4,.1,.38); ell(g,M(0x5A2E14,{roughness:.45}),0,2.68,.3,.12,.1,.08);
-        for(const sx of [-1,1]){ limb(g,M(0x5A2E14),[sx*.5,2.5,.05],[sx*.5,1.75,.05],.02,.02,false); const st=new THREE.Mesh(new THREE.TorusGeometry(.07,.015,6,12),M(0xBFC5CC,{metalness:.7,roughness:.3})); st.position.set(sx*.5,1.7,.05); st.rotation.y=Math.PI/2; g.add(st); }
-        // 尾巴
-        const tl=new THREE.Group(); tl.position.set(0,2.2,-1.36); g.add(tl); limb(tl,dk,[0,0,0],[0,-.18,-.22],.1,.11);
-        { const TL={L:1.55,W:[.08,.12,.17,.19,.17,.07],HT:[.08,.11,.15,.17,.15,.06],HB:[.08,.11,.15,.17,.15,.06],yc:[0,0,0,0,0,0]}, A=new THREE.Color(0x5A220F), B2=new THREE.Color(0x8A3A1C);
-          const tm=new THREE.Mesh(sculpt(TL,(t,nx,ny,c)=>{ const a=Math.atan2(nx,ny); c.copy(A).lerp(B2,.5+.5*Math.sin(a*9+t*4)); }),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.42})); tm.position.set(0,-.84,-.4); tm.rotation.x=1.9; tl.add(tm); }   // 蓬鬆的長尾巴
-        return {g,legs,hd,tl,h:3.4,saddle:{y:2.62,z:.05}}; },
-      // 乳牛(黑白花、粉紅鼻子與乳房、短角、耳朵往兩邊)
-      cow:()=>{ const g=new THREE.Group(), spotT=tex(256,256,(c,w,h)=>{ c.fillStyle="#F7F5EF"; c.fillRect(0,0,w,h); c.fillStyle="#17171A"; for(const [x,y,r,a] of [[60,70,46,.4],[180,50,34,1.2],[150,170,54,.2],[40,200,26,.9],[225,215,28,.5],[110,120,18,0]]){ c.beginPath(); for(let k=0;k<14;k++){ const t=k/14*Math.PI*2, rr=r*(.8+.25*Math.sin(t*3+a*5)); c.lineTo(x+Math.cos(t+a)*rr,y+Math.sin(t+a)*rr*.8); } c.fill(); } });
-        const cm=new THREE.MeshStandardMaterial({map:spotT,roughness:.45}), wt=M(0xF7F5EF,{roughness:.7}), pk=M(0xEDA3AE,{roughness:.6}), hf=M(0x2A2522);
-        ell(g,cm,0,1.6,0,.56,.6,1.15); ell(g,cm,0,1.65,-.85,.5,.55,.45); ell(g,cm,0,1.6,.75,.5,.58,.5); ell(g,wt,0,1.25,.1,.42,.3,.8);
-        ell(g,pk,0,1.0,-.55,.24,.18,.26); for(const [x,z] of [[-.09,-.47],[.09,-.47],[-.09,-.65],[.09,-.65]]) limb(g,pk,[x,.95,z],[x,.8,z],.035,.03,false);
-        const legs=[[-.26,1.35,.75,0],[.26,1.35,.75,0],[-.28,1.4,-.8,1],[.28,1.4,-.8,1]].map(([x,y,z,h])=>leg(g,x,y,z,{m:cm,m2:wt,r0:h?.22:.17,r1:.1,r2:.085,hind:!!h,hoof:hf,hh:.12}));
-        const hd=new THREE.Group(); hd.position.set(0,1.85,1.0); g.add(hd); limb(hd,cm,[0,0,0],[0,.02,.42],.36,.27);
-        const head=new THREE.Group(); head.position.set(0,.02,.5); head.rotation.x=.7; head.scale.setScalar(1.15); hd.add(head);
-        ell(head,cm,0,0,0,.25,.26,.27); limb(head,wt,[0,-.02,.1],[0,-.02,.5],.21,.18); ell(head,pk,0,-.04,.55,.2,.14,.12);
-        for(const sx of [-1,1]){ ell(head,M(0x5A2E30),sx*.08,-.02,.66,.03,.03,.02); const ear=ell(head,cm,sx*.32,.08,-.04,.16,.06,.09); ear.rotation.z=sx*.2;
-          const hr=limb(head,M(0xEDE3C8,{roughness:.4}),[sx*.16,.2,-.05],[sx*.3,.3,-.02],.045,.02,false); } eye(head,.22,.08,.12,.07,{iris:0x3A2414,lid:cm,out:1.05});
-        const tl=new THREE.Group(); tl.position.set(0,1.95,-1.25); g.add(tl); limb(tl,cm,[0,0,0],[0,-1.05,-.12],.04,.03,false); ell(tl,M(0x1E1A18),0,-1.15,-.13,.07,.16,.07);
-        return {g,legs,hd,tl,h:2.9}; },
-      // 驢子(灰褐色、白色口鼻與肚子、黑色鬃毛與背線、長耳朵)
-      donkey:()=>{ const g=new THREE.Group(), b=M(0x8F8478,{roughness:.55}), lt=M(0xE6DED2,{roughness:.8}), dk=M(0x2E2A27,{roughness:.8});
-        ell(g,b,0,1.5,0,.42,.47,.9); ell(g,b,0,1.52,.62,.4,.46,.45); ell(g,b,0,1.56,-.65,.42,.46,.45); ell(g,lt,0,1.2,0,.33,.22,.7);
-        for(let k=0;k<6;k++) ell(g,dk,0,1.98,-.7+k*.27,.06,.03,.16);
-        const legs=[[-.2,1.4,.72,0],[.2,1.4,.72,0],[-.21,1.45,-.72,1],[.21,1.45,-.72,1]].map(([x,y,z,h])=>leg(g,x,y,z,{m:b,m2:b,r0:h?.15:.12,r1:.075,r2:.06,hind:!!h,hoof:dk,hh:.1}));
-        const hd=new THREE.Group(); hd.position.set(0,1.72,.82); g.add(hd); limb(hd,b,[0,0,0],[0,.55,.38],.28,.18);
-        for(let k=0;k<5;k++){ const t=k/4; ell(hd,dk,0,.12+t*.55,-.06+t*.38,.05,.12,.08,.6); }
-        const head=new THREE.Group(); head.position.set(0,.6,.42); head.rotation.x=.9; head.scale.setScalar(1.15); hd.add(head);
-        ell(head,b,0,0,0,.17,.2,.2); limb(head,b,[0,0,.06],[0,-.01,.46],.16,.13); ell(head,lt,0,-.03,.5,.14,.13,.12); ell(head,dk,0,.0,.6,.08,.05,.03);
-        for(const sx of [-1,1]){ const ear=ell(head,b,sx*.11,.36,-.06,.06,.28,.04); ear.rotation.z=-sx*.22; const ei=ell(head,lt,sx*.11,.36,-.035,.035,.22,.02); ei.rotation.z=-sx*.22; }
-        for(const sx of [-1,1]) ell(head,lt,sx*.15,.06,.1,.075,.075,.035); eye(head,.155,.065,.11,.058,{iris:0x4A2A14,lid:b,out:1.05});
-        const tl=new THREE.Group(); tl.position.set(0,1.75,-1.05); g.add(tl); limb(tl,b,[0,0,0],[0,-.85,-.1],.04,.03,false); ell(tl,dk,0,-.95,-.11,.06,.15,.06);
-        return {g,legs,hd,tl,h:2.5}; },
-      // 綿羊(米白色捲毛、白臉、往兩側的耳朵、細腿)
-      sheep:()=>{ const g=new THREE.Group(), woolT=tex(128,128,(c,w,h)=>{ c.fillStyle="#F1EBDD"; c.fillRect(0,0,w,h); for(let k=0;k<260;k++){ const x=Math.random()*w, y=Math.random()*h; c.fillStyle=Math.random()<.5?"rgba(255,255,250,.9)":"rgba(205,195,175,.6)"; c.beginPath(); c.arc(x,y,3+Math.random()*4,0,Math.PI*2); c.fill(); } });
-        const wool=new THREE.MeshStandardMaterial({map:woolT,roughness:1}), face=M(0xEDE2D2,{roughness:.8}), hf=M(0x4A3E36);
-        ell(g,wool,0,1.05,0,.5,.48,.72); for(const [x,y,z,s] of [[.2,1.25,.3,.3],[-.2,1.25,.3,.3],[.22,1.25,-.32,.32],[-.22,1.25,-.32,.32],[0,1.38,0,.32],[.3,1.0,0,.32],[-.3,1.0,0,.32],[0,1.05,-.58,.34],[0,1.1,.55,.32]]) ell(g,wool,x,y,z,s,s*.9,s);
-        const legs=[[-.18,.72,.4,0],[.18,.72,.4,0],[-.19,.75,-.4,1],[.19,.75,-.4,1]].map(([x,y,z,h])=>{ const L=leg(g,x,y,z,{m:wool,m2:face,r0:.13,r1:.055,r2:.045,hind:!!h,hoof:hf,hh:.07}); return L; });
-        const hd=new THREE.Group(); hd.position.set(0,1.2,.6); g.add(hd); ell(hd,wool,0,.08,.05,.24,.24,.24);
-        const head=new THREE.Group(); head.position.set(0,.12,.22); head.rotation.x=.75; head.scale.setScalar(1.15); hd.add(head);
-        ell(head,face,0,0,0,.14,.16,.16); limb(head,face,[0,0,.05],[0,-.02,.3],.12,.09); ell(head,M(0xC9A9A0),0,-.02,.33,.07,.05,.03); ell(head,wool,0,.13,-.03,.13,.08,.12);
-        for(const sx of [-1,1]){ const e=ell(head,face,sx*.18,.04,-.02,.12,.04,.06); e.rotation.z=sx*.35; } eye(head,.12,.05,.08,.048,{iris:0x8A6A2A,lid:face,out:1.0});
-        const tl=new THREE.Group(); tl.position.set(0,1.1,-.75); g.add(tl); ell(tl,wool,0,-.08,-.04,.1,.16,.08);
-        return {g,legs,hd,tl,h:1.9}; },
-      // 兔子(三隻不同毛色;後腿大、長耳朵、棉花球尾巴;用跳的)
-      rabbit:(col=0xFFFFFF)=>{ const g=new THREE.Group(), w=M(col,{roughness:.9}), pk=M(0xF2A9BD,{roughness:.7}), ly=M(0xFFFFFF,{roughness:.9});
-        ell(g,w,0,.3,-.04,.22,.22,.32); ell(g,w,0,.27,-.2,.25,.24,.22); ell(g,ly,0,.25,.12,.15,.17,.14);
-        const hd=new THREE.Group(); hd.position.set(0,.45,.22); g.add(hd); ell(hd,w,0,.05,.05,.15,.14,.17); ell(hd,w,0,.0,.17,.1,.09,.08); ell(hd,pk,0,.02,.25,.022,.018,.015);
-        for(const sx of [-1,1]){ ell(hd,ly,sx*.04,-.03,.2,.05,.04,.04); const ear=ell(hd,w,sx*.06,.3,-.02,.045,.2,.02); ear.rotation.set(-.25,0,-sx*.12); const ei=ell(hd,pk,sx*.06,.3,0,.028,.16,.01); ei.rotation.set(-.25,0,-sx*.12); }
-        eye(hd,.1,.08,.1,.04,{iris:0x3A2010,lid:w,out:1.15});
-        const legs=[[-.08,.14,.12,0],[.08,.14,.12,0],[-.15,.2,-.18,1],[.15,.2,-.18,1]].map(([x,y,z,h])=>{ const L=new THREE.Group(); L.position.set(x,y,z); g.add(L); if(h) ell(L,w,0,-.12,.1,.07,.05,.2); else limb(L,w,[0,0,0],[0,-.12,.04],.04,.035); return L; });
-        const tl=new THREE.Group(); tl.position.set(0,.32,-.42); g.add(tl); ell(tl,ly,0,0,0,.07,.07,.06);
-        return {g,legs,hd,tl,h:1.0,hop:true}; },
-      // 邊境牧羊犬(黑白長毛、白色胸前與頸圈、額頭白線、半立耳、白腳尖、長尾巴尾端白)
-      collie:()=>{ const g=new THREE.Group(), bk=M(0x1C1A20,{roughness:.45}), wt=M(0xF8F6F1,{roughness:.6}), tan=M(0x7A4A22);
-        ell(g,bk,0,.9,-.05,.27,.3,.58); ell(g,bk,0,.92,-.45,.26,.28,.3); ell(g,wt,0,.95,.38,.26,.32,.26); ell(g,wt,0,.68,.05,.18,.12,.4);
-        const legs=[[-.13,.78,.36,0],[.13,.78,.36,0],[-.14,.82,-.48,1],[.14,.82,-.48,1]].map(([x,y,z,h])=>leg(g,x,y,z,{m:bk,m2:wt,r0:h?.1:.075,r1:.05,r2:.045,hind:!!h}));
-        const hd=new THREE.Group(); hd.position.set(0,1.05,.48); g.add(hd); limb(hd,wt,[0,0,0],[0,.22,.16],.2,.16); ell(hd,bk,0,.18,.05,.16,.17,.14);
-        const head=new THREE.Group(); head.position.set(0,.3,.22); head.scale.setScalar(1.15); hd.add(head);
-        ell(head,bk,0,0,0,.16,.15,.17); limb(head,wt,[0,-.04,.08],[0,-.06,.3],.09,.06); ell(head,bk,0,-.04,.32,.04,.035,.03); ell(head,wt,0,.06,.08,.03,.1,.12);
-        for(const sx of [-1,1]){ const ear=new THREE.Mesh(new THREE.ConeGeometry(.065,.17,8),bk); ear.position.set(sx*.1,.17,-.03); ear.rotation.set(-.2,0,-sx*.3); head.add(ear); const tip=new THREE.Mesh(new THREE.ConeGeometry(.04,.07,6),bk); tip.position.set(sx*.13,.25,.0); tip.rotation.set(.9,0,-sx*.3); head.add(tip); ell(head,tan,sx*.08,.07,.12,.025,.018,.01); }
-        eye(head,.085,.045,.12,.045,{iris:0x7A4A1E,lid:bk,out:.55});
-        const tl=new THREE.Group(); tl.position.set(0,.92,-.72); g.add(tl); limb(tl,bk,[0,0,0],[0,-.3,-.25],.07,.08); limb(tl,bk,[0,-.3,-.25],[0,-.55,-.3],.08,.06); ell(tl,wt,0,-.6,-.3,.055,.09,.055);
-        return {g,legs,hd,tl,h:1.5}; } };
     const ANIMALS=[], AN_CFG=[["horse","栗子",1.75,1.2,"🐴 栗子:嘶~(用鼻子蹭蹭小麻)"],["cow","牛奶",1.65,.75,"🐄 牛奶:哞~今天也要喝牛奶喔"],["donkey","阿驢",1.35,.95,"🫏 阿驢:咿—啊!咿—啊!"],
       ["sheep","綿綿",.95,.8,"🐑 綿綿:咩~(毛好軟)"],["sheep","咩咩",.95,.8,"🐑 咩咩:咩咩咩~"],["sheep","捲捲",.95,.8,"🐑 捲捲:咩~"],
-      ["rabbit","雪球",.55,1.5,"🐰 雪球:(鼻子動動動)"],["rabbit","麻糬",.55,1.5,"🐰 麻糬:(啃紅蘿蔔中)"],["rabbit","芝麻",.55,1.5,"🐰 芝麻:(豎起耳朵)"],["collie","阿邊",.85,4.2,"🐕 阿邊:汪!(邊境牧羊犬,負責顧好大家)"]];
-    let rb=0; AN_CFG.forEach(([k,n,r,sp,say],i)=>{ const A=ANB[k](k==="rabbit"?[0xFFFFFF,0xD9C4A2,0x9A938C][rb++]:undefined); A.k=k; A.n=n; A.r=r; A.sp=sp; A.say=say; A.ph=i*1.7; A.wait=Math.random()*3; A.hold=0; A.stuck=0;
-      const a=i*2.4, rr=k==="collie"?PAST_RAD+1.4:1.2+(i%3)*1.4; A.g.position.set(PC.x+Math.cos(a)*rr,TOP,PC.z+Math.sin(a)*rr); A.g.rotation.y=Math.random()*6.28; shadowy(A.g); scene.add(A.g);
+      ["rabbit","雪球",.55,1.5,"🐰 雪球:(鼻子動動動)"],["rabbit","麻糬",.55,1.5,"🐰 麻糬:(啃紅蘿蔔中)"],["rabbit","芝麻",.55,1.5,"🐰 芝麻:(豎起耳朵)"],["collie","阿邊",.85,4.2,"🐕 阿邊:汪!(邊境牧羊犬,負責顧好大家)"],
+      ["pinto","墨點",1.38,1.07,"🐴 墨點朝小麻搖了搖尾巴。"],["grey","銀霧",1.38,1.02,"🐴 銀霧把鼻子湊過來打招呼。"]];
+    let rb=0; AN_CFG.forEach(([k,n,r,sp,say],i)=>{ const A=illustratedAnimals[k](k==="rabbit"?[0xFFFFFF,0xD9C4A2,0x9A938C][rb++]:undefined); A.headY=A.hd.position.y; A.k=k; A.n=n; A.r=r; A.sp=sp; A.say=say; A.ph=i*1.7; A.wait=Math.random()*3; A.hold=0; A.stuck=0;
+      A.paddock=k==="pinto"?-1:k==="grey"?1:0;
+      if(A.paddock){
+        const start=SBB.toW({x:A.paddock*2.35*stableX,z:5.18*stableZ});
+        A.g.position.set(start.x,TOP,start.z);
+        A.g.rotation.y=stableYaw+Math.PI+A.paddock*.34;
+        A.t={x:start.x,z:start.z};
+      }else{
+        const a=i*2.4, rr=k==="collie"?PAST_RAD+1.4:1.2+(i%3)*1.4;
+        A.g.position.set(PC.x+Math.cos(a)*rr,TOP,PC.z+Math.sin(a)*rr);
+        A.g.rotation.y=Math.random()*6.28;
+      }
+      shadowy(A.g); scene.add(A.g);
       A.g.userData.act="animal"; A.g.userData.ani=A; picks.push(A.g); A.ob={c:A.g.position,r,o:A.g,ani:A}; OBS.push(A.ob); ANIMALS.push(A); });
     const DOG=ANIMALS.find(A=>A.k==="collie"); DOG.mode="patrol"; DOG.pa=0; DOG.cool=2; DOG.sitT=8;
     const _aq={x:0,z:0}, _ap={x:0,z:0};
@@ -3415,8 +3538,30 @@ async function buildWorld(){
     const BRA=(a)=>Math.abs(((a-BA)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI);
     const roamPt=()=>{ for(let k=0;k<24;k++){ const a=Math.random()*Math.PI*2, r=6+Math.random()*(I.R-9.5), q={x:C.x+Math.sin(a)*r,z:C.z+Math.cos(a)*r};
         if(BRA(a)<.32&&r>I.R-9) continue; if(freeAt(q.x,q.z)&&Math.hypot(q.x-SBB.front.x,q.z-SBB.front.z)>3.2) return q; } return pastPt(PAST_RAD-.4); };
+    function paddockPt(animal){
+      const x=animal.paddock*(1.48+Math.random()*1.48)*stableX;
+      const z=(4.50+Math.random()*1.55)*stableZ;
+      const point=SBB.toW({x,z});
+      return {x:point.x,z:point.z};
+    }
     const strayed=(p)=>{ const dx=p.x-C.x, dz=p.z-C.z, r=Math.hypot(dx,dz); return r>I.R-3.0||(r>I.R-7.5&&BRA(Math.atan2(dx,dz))<.3); };
     const turn=(g,dx,dz,k)=>{ let df=Math.atan2(dx,dz)-g.rotation.y; while(df>Math.PI) df-=2*Math.PI; while(df<-Math.PI) df+=2*Math.PI; g.rotation.y+=df*Math.min(1,k); };
+    function animateFace(A,dt,graze){
+      const headY=A.headY-(graze?A.drop:0);
+      A.hd.position.y+=(headY-A.hd.position.y)*Math.min(1,dt*4);
+      A.blinkIn=(A.blinkIn??(2+A.ph*.30))-dt;
+      if(A.blinkIn<-.17) A.blinkIn=2.4+Math.random()*3.1;
+      const openness=A.blinkIn>=0?1:Math.max(.06,Math.abs(A.blinkIn/.085+1));
+      for(const lid of A.look) lid.scale.y=openness;
+      if(A.jaw){
+        A.chew=graze?(A.chew||0)+dt*20:0;
+        A.jaw.rotation.x=graze?.025+.036*Math.sin(A.chew):0;
+      }
+      for(const leg of A.legs){
+        const knee=leg.userData.knee;
+        if(knee) knee.rotation.x=Math.max(0,leg.rotation.x)*.53;
+      }
+    }
     function ranchTick(dt,tt){ const near=islandAt(nurse.position)===I; const who=[nurse.position]; try{ for(const R of REMOTE.values()) if(R.g.visible) who.push(R.g.position); }catch(e){} if(PET.P.g) who.push(PET.P.g.position);
       // 屋頂:小麻在馬廄裡就變透明
       { const want=SBB.within(nurse.position)?.12:1; if(Math.abs(want-sRoofA)>.005){ sRoofA+=(want-sRoofA)*Math.min(1,dt*4); stable.userData.roofM.forEach(m=>{ m.opacity=sRoofA; m.depthWrite=sRoofA>.99; }); } }
@@ -3425,34 +3570,37 @@ async function buildWorld(){
       const step=near?dt:.25;
       // 阿邊:有動物走出草地就去趕牠回來,沒事就繞著草地巡邏,偶爾坐下來看著大家
       if(DOG.hold<=0){ DOG.cool-=step;
-        if(DOG.mode!=="fetch"&&DOG.cool<=0){ let far=null; for(const A of ANIMALS){ if(A===DOG||A.hold>0||A.ride) continue; if(strayed(A.g.position)){ far=A; break; } } if(far){ DOG.mode="fetch"; DOG.tA=far; DOG.ft=0; } }
+        if(DOG.mode!=="fetch"&&DOG.cool<=0){ let far=null; for(const A of ANIMALS){ if(A===DOG||A.hold>0||A.ride||A.paddock) continue; if(strayed(A.g.position)){ far=A; break; } } if(far){ DOG.mode="fetch"; DOG.tA=far; DOG.ft=0; } }
         if(DOG.mode==="fetch"){ const A=DOG.tA, ap=A.g.position, ox=ap.x-C.x, oz=ap.z-C.z, ol=Math.hypot(ox,oz)||1; DOG.t={x:ap.x+ox/ol*(A.r+1.1),z:ap.z+oz/ol*(A.r+1.1)}; DOG.sp=4.6; DOG.ft+=step;
           if(Math.hypot(DOG.t.x-DOG.g.position.x,DOG.t.z-DOG.g.position.z)<1.0||DOG.ft>12){ if(DOG.ft<=12){ A.t=roamPt(); A.wait=0; A.herd=4; A.mv=true; if(near) floatIcon("🐕",DOG.g.position.clone().add(new THREE.Vector3(0,1.8,0))); } DOG.mode="patrol"; DOG.cool=4; } }
         else if(DOG.mode==="sit"){ DOG.t=null; DOG.sitT-=step; turn(DOG.g,PC.x-DOG.g.position.x,PC.z-DOG.g.position.z,step*3); if(DOG.sitT<=0){ DOG.mode="patrol"; DOG.sitT=10+Math.random()*10; } }
-        else { DOG.ft-=step; if(!DOG.buddy||DOG.ft<=0||DOG.buddy.ride){ const L=ANIMALS.filter(A=>A!==DOG&&!A.ride); DOG.buddy=L[Math.floor(Math.random()*L.length)]; DOG.ft=10+Math.random()*8; }   // 跟著一隻動物在島上逛,看著大家
+        else { DOG.ft-=step; if(!DOG.buddy||DOG.ft<=0||DOG.buddy.ride){ const L=ANIMALS.filter(A=>A!==DOG&&!A.ride&&!A.paddock); DOG.buddy=L[Math.floor(Math.random()*L.length)]; DOG.ft=10+Math.random()*8; }   // 跟著一隻動物在島上逛,看著大家
           DOG.pa+=step*.5; const bp=DOG.buddy.g.position, pr=DOG.buddy.r+1.6; DOG.t={x:bp.x+Math.cos(DOG.pa)*pr,z:bp.z+Math.sin(DOG.pa)*pr}; DOG.sp=3.0; DOG.sitT-=step; if(DOG.sitT<=0){ DOG.mode="sit"; DOG.sitT=3+Math.random()*3; } } }
       for(const A of ANIMALS){ const g=A.g, p=g.position; if(A.ride) continue;   // 被小麻騎著的馬由 rideTick() 帶著走
         if(A.hold>0){ A.hold-=step; turn(g,nurse.position.x-p.x,nurse.position.z-p.z,step*4); A.mv=false; }
         else if(A!==DOG){ A.herd=Math.max(0,(A.herd||0)-step);
-          if(!A.t||(!A.mv&&(A.wait-=step)<=0)){ A.t=Math.random()<.3?pastPt(PAST_RAD-.4):roamPt(); A.mv=true; A.wait=3+Math.random()*6; } }
+          if(!A.t||(!A.mv&&(A.wait-=step)<=0)){ A.t=A.paddock?paddockPt(A):Math.random()<.3?pastPt(PAST_RAD-.4):roamPt(); A.mv=true; A.wait=3+Math.random()*6; } }
         let moving=false, st=0, dx=0, dz=0, sp=0; _ap.x=p.x; _ap.z=p.z; _aq.x=p.x; _aq.z=p.z;
         if(A.hold<=0&&A.t&&(A.mv||A===DOG)){ dx=A.t.x-p.x; dz=A.t.z-p.z; const d=Math.hypot(dx,dz); sp=(A===DOG?DOG.sp:A.sp*(A.herd>0?2:1));
           if(d<.3){ A.mv=false; } else { st=Math.min(d,sp*step); _aq.x=p.x+dx/d*st; _aq.z=p.z+dz/d*st; } }
         // 站著不動的也要推:有人或別的動物靠過來時讓開,不會疊在一起
         solidPush(_aq,_ap,{people:who,self:A.ob}); for(let k=0;k<3;k++) solidPush(_aq,_ap,{self:A.ob}); const mv=Math.hypot(_aq.x-p.x,_aq.z-p.z); p.x=_aq.x; p.z=_aq.z;
         if(st>0){ A.stuck=mv<st*.25?A.stuck+step:0; moving=mv>st*.25; turn(g,dx,dz,step*5); A.ph+=step*sp*(A.hop?5:3.2);
-          if(A.stuck>1.6){ A.stuck=0; if(A===DOG){ DOG.pa+=.9; if(DOG.mode==="fetch") DOG.mode="patrol"; } else { A.t=roamPt(); } } }
+          if(A.stuck>1.6){ A.stuck=0; if(A===DOG){ DOG.pa+=.9; if(DOG.mode==="fetch") DOG.mode="patrol"; } else { A.t=A.paddock?paddockPt(A):roamPt(); } } }
         // 動作:走路擺腿、吃草低頭、搖尾巴;小白兔用跳的
         if(A.hop){ const k=moving?Math.abs(Math.sin(A.ph)):0; g.position.y=TOP+k*.28; A.legs.forEach((l,i)=>l.rotation.x=moving?(i<2?-1:1)*Math.sin(A.ph)*.6:0); }
         else { A.legs.forEach((l,i)=>l.rotation.x=moving?Math.sin(A.ph+(i===0||i===3?0:Math.PI))*.45:l.rotation.x*.85); g.position.y=TOP; }
-        const graze=!moving&&A.hold<=0&&A!==DOG&&!A.hop&&Math.sin(tt*.4+A.ph)>-.2; A.hd.rotation.x+=((graze?.75:0)-A.hd.rotation.x)*Math.min(1,step*3);
+        const graze=!moving&&A.hold<=0&&A!==DOG&&Math.sin(tt*.4+A.ph)>-.2;
+        const nod=graze?A.graze:Math.sin(tt*8+A.ph)*(moving?.057:.015);
+        A.hd.rotation.x+=(nod-A.hd.rotation.x)*Math.min(1,step*3);
+        animateFace(A,step,graze);
         if(A===DOG){ const sit=DOG.mode==="sit"&&!moving; A.legs[2].rotation.x+=((sit?-1.3:A.legs[2].rotation.x)-A.legs[2].rotation.x)*.2; A.legs[3].rotation.x=A.legs[2].rotation.x; g.rotation.x=sit?-.25:0; A.tl.rotation.z=Math.sin(tt*(moving?14:6))*.5; }
         else A.tl.rotation.z=Math.sin(tt*2+A.ph)*.25; } }
     // 馬放回牧場、下馬時:把疊到的動物馬上推開(不等下一格)
     function settle(){ for(let k=0;k<3;k++) for(const A of ANIMALS){ if(A.ride) continue; const p=A.g.position; _ap.x=p.x; _ap.z=p.z; _aq.x=p.x; _aq.z=p.z; solidPush(_aq,_ap,{self:A.ob}); p.x=_aq.x; p.z=_aq.z; } }
     // 小麻摸摸動物:動物停下來看著她,冒出愛心
     function animalHold(g,s){ const A=g.userData.ani; if(A){ A.hold=s; A.mv=false; } return A; }
-    const stableStand=()=>({p:SBB.toW({x:0,z:.5}),face:sphi+Math.PI+Math.PI});
+    const stableStand=()=>({p:SBB.toW({x:0,z:.5*stableZ}),face:stableYaw});
     // ⑥ 島邊的木柵欄(橋頭留一個缺口)
     { const n=64, gap=12*D, post=new THREE.InstancedMesh(new THREE.CylinderGeometry(.07,.08,1.0,6),wood2,n); let m=0; const q=new THREE.Object3D();
       for(let k=0;k<n;k++){ const a=BA+gap+(k/(n-1))*(Math.PI*2-2*gap); const p=loc(a,I.R-1.0); q.position.set(p.x,.5,p.z); q.updateMatrix(); post.setMatrixAt(m++,q.matrix); } post.castShadow=true; root.add(post);
@@ -3473,7 +3621,7 @@ async function buildWorld(){
       plots.forEach((V,i)=>{ if(V.icon.visible) V.icon.position.y=2.4+Math.sin(tt*2.4+i)*.12; });
       mysT.forEach(b=>{ if(b.parent) b.material.emissiveIntensity=.45+Math.sin(tt*3)*.3; });
       for(let k=pops.length-1;k>=0;k--){ const o=pops[k]; o.t+=dt; o.sp.position.y+=dt*.9; o.sp.material.opacity=o.t<2?1:Math.max(0,1-(o.t-2)); if(o.t>3){ scene.remove(o.sp); o.sp.material.map.dispose(); pops.splice(k,1); } } }
-    return {I,root,picks,plots,refresh,reveal,update,standOf,plotC,front,BA,ANIMALS,SBB,PC,animalHold,stableStand,settle}; })();
+    return {I,root,picks,plots,refresh,reveal,update,standOf,plotC,front,BA,ANIMALS,animateFace,SBB,PC,animalHold,stableStand,settle}; })();
   const BEACH=(()=>{ const DEC=[], anim=[], castles=[], rings=[], boards=[], vb={net:null}, boats=[], hearts=[]; let MK={}; let seed=4242; const rnd=()=>{ seed=(seed*16807)%2147483647; return (seed-1)/2147483646; };
     const free=(I,x,z,gap,dg=2.2)=>BRIDGES.every(br=>segDist(x,z,br)>5.6)&&Object.values(D3).every(d=>Math.hypot(d.c.x-x,d.c.z-z)>PR+dg)&&trees.every(t=>!t.visible||Math.hypot(t.position.x-x,t.position.z-z)>2.8)&&!(I.room&&I.room.near(x,z))&&DEC.every(q=>Math.hypot(q.x-x,q.z-z)>gap)
       &&LOUNGERS.every(l=>Math.hypot(l.position.x-x,l.position.z-z)>3.5)&&Math.hypot(x-HUT.pos.x,z-HUT.pos.z)>9;
@@ -3599,20 +3747,26 @@ async function buildWorld(){
         { const sp=spot(I,r0,r1,3,2.2,ok); if(sp) put(bed(I.i),sp,.9+rnd()*.3); }
         { const sp=spot(I,r0,r1,4,2.4,ok); if(sp) put(lamp(),sp); } });
       // 蝴蝶(白天)與螢火蟲(晚上):繞著各島飛
-      const wingG=new THREE.PlaneGeometry(.22,.16); wingG.translate(.11,0,0);
-      ISL.forEach(I=>{ const [r0,r1]=range(I); for(let i=0;i<4;i++){ const g=new THREE.Group(); const col=[0xFFB5D8,0xFFE27A,0x9FD8FF,0xD7B8FF][(i+I.i)%4];
-          const wm=new THREE.MeshStandardMaterial({color:col,side:THREE.DoubleSide,roughness:.6}); const L=new THREE.Mesh(wingG,wm), R=new THREE.Mesh(wingG,wm); R.rotation.y=Math.PI; g.add(L); g.add(R);
-          const bd=new THREE.Mesh(new THREE.CapsuleGeometry(.02,.12,4,6),M(0x333333)); bd.rotation.x=Math.PI/2; g.add(bd); scene.add(g);
-          anim.push({fly:g,L,R,c:I.c,r:r0+rnd()*(r1-r0),a:rnd()*6,sp:(.15+rnd()*.2)*(i%2?1:-1),ph:rnd()*6}); }
-        for(let i=0;i<6;i++){ const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:STAR_GLOW,color:0xD8FF7A,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:0})); sp.scale.set(.45,.45,1); scene.add(sp);
-          anim.push({ffly:sp,c:I.c,r:r0+rnd()*(r1-r0),a:rnd()*6,sp:.08+rnd()*.1,ph:rnd()*6}); } }); }
+      ISL.forEach(I=>{ const [r0,r1]=range(I);
+        // 牧場保留夜間螢火蟲；白天沒有會和動物剪影重疊的蝴蝶。
+        for(let i=0;i<(I.farm?0:4);i++){
+          const fly=illustratedAnimals.insect([0xCB8EA4,0xDAB64F,0x85AFB5,0xA695BE][(i+I.i)%4]);
+          scene.add(fly);
+          anim.push({fly,c:I.c,r:r0+rnd()*(r1-r0),a:rnd()*6,sp:(.15+rnd()*.2)*(i%2?1:-1),ph:rnd()*6});
+        }
+        for(let i=0;i<6;i++){
+          const ffly=illustratedAnimals.insect(0xB1A660,true);
+          scene.add(ffly);
+          anim.push({ffly,c:I.c,r:r0+rnd()*(r1-r0),a:rnd()*6,sp:.08+rnd()*.1,ph:rnd()*6});
+        }
+      }); }
     return {castles, rings, boards, vb, boats, hearts, mk:MK, update(dt,tt){ const night=ENV.night();
       anim.forEach(o=>{ if(o.torch){ const f=1+Math.sin(tt*14+o.ph)*.12+Math.sin(tt*23+o.ph)*.08; o.fl.scale.set(f,f*(1.1+night*.3),f); o.li.intensity=night*3*f; }
         if(o.flag) o.flag.rotation.y=Math.sin(tt*5+o.ph)*.4;
         if(o.beamPivot){ o.beamPivot.rotation.y=tt*.8; o.beam.material.opacity=night*.22; o.lamp.intensity=night*6; o.glass.material.emissiveIntensity=.4+night*1.6; }
         if(o.lampB){ o.lampB.material.emissiveIntensity=night*2.2; o.halo.material.opacity=night*.8; }
-        if(o.fly){ o.fly.visible=night<.5; if(o.fly.visible){ o.a+=o.sp*dt; const x=o.c.x+Math.cos(o.a)*o.r+Math.sin(tt*.7+o.ph)*1.2, z=o.c.z+Math.sin(o.a)*o.r+Math.cos(tt*.6+o.ph)*1.2; o.fly.position.set(x,TOP+1.1+Math.sin(tt*2.3+o.ph)*.35,z); o.fly.rotation.y=-o.a+(o.sp>0?0:Math.PI); const f=Math.sin(tt*18+o.ph)*1.1; o.L.rotation.y=f; o.R.rotation.y=Math.PI-f; } }
-        if(o.ffly){ o.a+=o.sp*dt; o.ffly.position.set(o.c.x+Math.cos(o.a)*o.r+Math.sin(tt*.5+o.ph),TOP+.8+Math.sin(tt*1.3+o.ph)*.5,o.c.z+Math.sin(o.a)*o.r+Math.cos(tt*.4+o.ph)); o.ffly.material.opacity=night*(.4+.6*Math.max(0,Math.sin(tt*2.2+o.ph))); o.ffly.visible=night>.05; }
+        if(o.fly){ o.fly.visible=night<.5; if(o.fly.visible){ o.a+=o.sp*dt; const x=o.c.x+Math.cos(o.a)*o.r+Math.sin(tt*.7+o.ph)*1.2, z=o.c.z+Math.sin(o.a)*o.r+Math.cos(tt*.6+o.ph)*1.2; o.fly.position.set(x,TOP+1.1+Math.sin(tt*2.3+o.ph)*.35,z); o.fly.rotation.y=-o.a+(o.sp>0?0:Math.PI); o.fly.userData.paint(1,Math.sin(tt*18+o.ph)); } }
+        if(o.ffly){ o.a+=o.sp*dt; o.ffly.position.set(o.c.x+Math.cos(o.a)*o.r+Math.sin(tt*.5+o.ph),TOP+.8+Math.sin(tt*1.3+o.ph)*.5,o.c.z+Math.sin(o.a)*o.r+Math.cos(tt*.4+o.ph)); o.ffly.userData.sprite.material.opacity=night*(.4+.6*Math.max(0,Math.sin(tt*2.2+o.ph))); o.ffly.visible=night>.15; if(o.ffly.visible)o.ffly.userData.paint(1,Math.sin(tt*16+o.ph)); }
         if(o.buoy){ const y=waveH(o.x,o.z,tt,ENV.wave())-.7; o.buoy.position.y=y-.2; o.buoy.rotation.set(Math.sin(tt*1.3+o.ph)*.15,0,Math.cos(tt*1.1+o.ph)*.15); o.li.material.color.setHex(Math.sin(tt*3+o.ph)>.6?0xFFE0A0:0xFF5A3C); } }); } }; })();
 
   /* ================= 海邊背景音效(Web Audio 即時合成,不需下載音檔;預設關閉,可隨時切換) ================= */
@@ -4102,49 +4256,13 @@ async function buildWorld(){
      名字不顯示在頭上,只在寵物設定與撿東西的通知裡出現。
      設定存在 localStorage 的 island-pet:{kind,name,col,acc}。 */
   const PET=(()=>{ const P={g:null,cfg:null,job:null,wp:null,stuck:0,ph:0,cool:3,hop:0};
-    const fur=(c)=>M(c,{roughness:.85,flatShading:true}), dark=M(0x2A2430,{roughness:.4});
-    const eye=(g,x,y,z,s=.07)=>{ const e=new THREE.Mesh(new THREE.SphereGeometry(s,10,8),dark); e.position.set(x,y,z); g.add(e); const h=new THREE.Mesh(new THREE.SphereGeometry(s*.35,6,5),M(0xFFFFFF)); h.position.set(x+s*.3,y+s*.35,z+s*.6); g.add(h); };
-    const BUILD={
-      otter:()=>{ const g=new THREE.Group(), b=fur(0x8A5A3B), lt=fur(0xE6C7A2);
-        const body=new THREE.Mesh(new THREE.CapsuleGeometry(.32,.5,6,12),b); body.rotation.x=Math.PI/2; body.position.set(0,.36,-.05); g.add(body);
-        const head=new THREE.Mesh(new THREE.SphereGeometry(.3,14,12),b); head.position.set(0,.62,.42); g.add(head);
-        const face=new THREE.Mesh(new THREE.SphereGeometry(.2,12,10),lt); face.scale.set(1.1,.8,.7); face.position.set(0,.55,.62); g.add(face);
-        const nose=new THREE.Mesh(new THREE.SphereGeometry(.05,8,6),dark); nose.position.set(0,.6,.76); g.add(nose); eye(g,-.12,.7,.66); eye(g,.12,.7,.66);
-        for(const s of [-1,1]){ const ear=new THREE.Mesh(new THREE.SphereGeometry(.07,8,6),b); ear.position.set(s*.22,.86,.4); g.add(ear); const f=new THREE.Mesh(new THREE.SphereGeometry(.09,8,6),b); f.position.set(s*.2,.12,.3); g.add(f); const r=f.clone(); r.position.z=-.4; g.add(r); }
-        const tail=new THREE.Mesh(new THREE.ConeGeometry(.12,.55,8),b); tail.rotation.x=-Math.PI/2-.3; tail.position.set(0,.22,-.62); g.add(tail);
-        g.userData.neck={y:.5,z:.3,r:.25}; g.userData.top={y:.92,z:.42}; g.userData.face={y:.7,z:.7}; return g; },
-      seal:()=>{ const g=new THREE.Group(), b=fur(0xDCD9D2), sp=fur(0xBDB8AE);
-        const body=new THREE.Mesh(new THREE.SphereGeometry(.42,14,12),b); body.scale.set(.9,.75,1.35); body.position.set(0,.34,-.05); g.add(body);
-        const head=new THREE.Mesh(new THREE.SphereGeometry(.3,14,12),b); head.position.set(0,.6,.45); g.add(head);
-        const mz=new THREE.Mesh(new THREE.SphereGeometry(.13,10,8),fur(0xF2EFEA)); mz.scale.set(1.3,.8,.8); mz.position.set(0,.52,.7); g.add(mz);
-        const nose=new THREE.Mesh(new THREE.SphereGeometry(.045,8,6),dark); nose.position.set(0,.57,.8); g.add(nose); eye(g,-.13,.68,.68,.08); eye(g,.13,.68,.68,.08);
-        for(const s of [-1,1]){ const fl=new THREE.Mesh(new THREE.SphereGeometry(.16,8,6),sp); fl.scale.set(.5,.2,1); fl.position.set(s*.38,.12,.2); fl.rotation.y=s*.5; g.add(fl); const tf=fl.clone(); tf.position.set(s*.14,.14,-.66); tf.rotation.y=s*1.2; g.add(tf); }
-        g.userData.neck={y:.48,z:.3,r:.27}; g.userData.top={y:.9,z:.45}; g.userData.face={y:.68,z:.72}; return g; },
-      turtle:()=>{ const g=new THREE.Group(), sk=fur(0x9CCB8A), sh=fur(0x4E8C5A);
-        const shell=new THREE.Mesh(new THREE.SphereGeometry(.45,12,8,0,Math.PI*2,0,Math.PI/2),sh); shell.scale.set(1,.7,1.15); shell.position.y=.18; g.add(shell);
-        const rim=new THREE.Mesh(new THREE.TorusGeometry(.45,.05,6,20),fur(0xD9C27A)); rim.rotation.x=Math.PI/2; rim.scale.set(1,1.15,1); rim.position.y=.18; g.add(rim);
-        for(let i=0;i<5;i++){ const a=i/5*Math.PI*2; const pt=new THREE.Mesh(new THREE.CircleGeometry(.11,6),fur(0x6FAE6B)); pt.position.set(Math.cos(a)*.22,.44,Math.sin(a)*.25); pt.rotation.x=-Math.PI/2+.5*Math.sin(a); g.add(pt); }
-        const head=new THREE.Mesh(new THREE.SphereGeometry(.17,12,10),sk); head.position.set(0,.32,.62); g.add(head); eye(g,-.08,.38,.74,.045); eye(g,.08,.38,.74,.045);
-        for(const [x,z] of [[-.4,.35],[.4,.35],[-.35,-.4],[.35,-.4]]){ const f=new THREE.Mesh(new THREE.SphereGeometry(.13,8,6),sk); f.scale.set(1.3,.4,.8); f.position.set(x,.12,z); g.add(f); }
-        g.userData.neck={y:.3,z:.5,r:.15}; g.userData.top={y:.62,z:0}; g.userData.face={y:.38,z:.78}; return g; },
-      crab:()=>{ const g=new THREE.Group(), r=fur(0xE0604F), shellM=fur(0xF1D9B8);
-        const shell=new THREE.Mesh(new THREE.ConeGeometry(.38,.8,10),shellM); shell.rotation.x=-Math.PI/2+.25; shell.position.set(0,.45,-.15); g.add(shell);
-        const sw=new THREE.Mesh(new THREE.TorusGeometry(.26,.07,8,16),fur(0xE6B98A)); sw.position.set(0,.5,.12); g.add(sw);
-        const body=new THREE.Mesh(new THREE.SphereGeometry(.22,10,8),r); body.position.set(0,.3,.3); g.add(body);
-        for(const s of [-1,1]){ const st=new THREE.Mesh(new THREE.CylinderGeometry(.025,.025,.22,6),r); st.position.set(s*.08,.52,.38); g.add(st); eye(g,s*.08,.65,.4,.055);
-          const cl=new THREE.Mesh(new THREE.SphereGeometry(.13,8,6),r); cl.scale.set(1,.7,1.2); cl.position.set(s*.3,.25,.5); g.add(cl);
-          for(let k=0;k<3;k++){ const lg=new THREE.Mesh(new THREE.CylinderGeometry(.025,.02,.32,5),r); lg.rotation.z=s*1.1; lg.position.set(s*.28,.12,.2-k*.14); g.add(lg); } }
-        g.userData.neck={y:.42,z:.2,r:.26}; g.userData.top={y:.88,z:-.2}; g.userData.face={y:.62,z:.45}; return g; } };
-        function decorate(g,cfg){ const U=g.userData, col=new THREE.Color(cfg.col||COLS[0][0]);
-      const collar=new THREE.Mesh(new THREE.TorusGeometry(U.neck.r,.04,8,20),M(col,{roughness:.5})); collar.rotation.x=Math.PI/2-.3; collar.position.set(0,U.neck.y,U.neck.z); g.add(collar);
-      const tag=new THREE.Mesh(new THREE.CylinderGeometry(.05,.05,.02,10),M(0xFFD54A,{metalness:.6,roughness:.3})); tag.rotation.x=Math.PI/2; tag.position.set(0,U.neck.y-.08,U.neck.z+U.neck.r); g.add(tag);
-      const a=cfg.acc, T=U.top, F=U.face;
-      if(a==="bow"){ for(const s of [-1,1]){ const w=new THREE.Mesh(new THREE.ConeGeometry(.1,.18,8),M(col)); w.rotation.z=s*Math.PI/2; w.position.set(s*.09,T.y,T.z); g.add(w); } const k=new THREE.Mesh(new THREE.SphereGeometry(.05,8,6),M(col)); k.position.set(0,T.y,T.z); g.add(k); }
-      else if(a==="hat"){ const st=M(0xE9C98A,{roughness:.9}); const br=new THREE.Mesh(new THREE.CylinderGeometry(.3,.3,.03,16),st); br.position.set(0,T.y,T.z); g.add(br); const cr=new THREE.Mesh(new THREE.CylinderGeometry(.15,.17,.14,14),st); cr.position.set(0,T.y+.08,T.z); g.add(cr); const bd=new THREE.Mesh(new THREE.CylinderGeometry(.172,.172,.04,14),M(col)); bd.position.set(0,T.y+.04,T.z); g.add(bd); }
-      else if(a==="lei"){ const fc=[0xFF8FB1,0xFFD24F,0xFFFFFF,0xFF7A5C]; for(let i=0;i<12;i++){ const an=i/12*Math.PI*2; const f=new THREE.Mesh(new THREE.SphereGeometry(.055,6,5),M(fc[i%4])); f.position.set(Math.cos(an)*(U.neck.r+.05),U.neck.y+.04+Math.sin(an)*.06,U.neck.z+Math.sin(an)*(U.neck.r+.05)); g.add(f); } }
-      else if(a==="shades"){ for(const s of [-1,1]){ const l=new THREE.Mesh(new THREE.CylinderGeometry(.07,.07,.02,12),M(0x1B1F2A,{roughness:.2,metalness:.3})); l.rotation.x=Math.PI/2; l.position.set(s*.11,F.y,F.z+.02); g.add(l); } const br=new THREE.Mesh(new THREE.BoxGeometry(.1,.015,.015),dark); br.position.set(0,F.y,F.z+.02); g.add(br); } }
-    function set(cfg){ if(P.g){ scene.remove(P.g); P.g=null; } P.cfg=cfg&&BUILD[cfg.kind]?cfg:null; P.job=null; if(!P.cfg) return;
-      const g=new THREE.Group(), body=BUILD[cfg.kind](); decorate(body,cfg); g.add(body); g.userData.body=body; g.scale.setScalar(1.5); shadowy(g);
+    function set(cfg){
+      if(P.g){ P.g.userData.body.userData.dispose(); scene.remove(P.g); P.g=null; }
+      P.cfg=cfg&&PET_KINDS.some(([kind])=>kind===cfg.kind)?cfg:null;
+      P.job=null;
+      if(!P.cfg)return;
+      const g=new THREE.Group(), body=illustratedAnimals.pet(cfg);
+      g.add(body); g.userData.body=body; g.scale.setScalar(1.5);
       const np=nurse.position, b=new THREE.Vector3(0,0,-1.6).applyQuaternion(nurse.quaternion); g.position.set(np.x+b.x,0,np.z+b.z); freeSpot(g.position); g.position.y=groundY(g.position.x,g.position.z);
       g.userData.pet=true; scene.add(g); P.g=g; }
     // 小麻附近(同一座島、10 單位內)有沒有可以撿的垃圾或埋藏金幣
@@ -4183,7 +4301,9 @@ async function buildWorld(){
         // 被東西擋住太久:咻一下到小麻身邊
         if(P.stuck>2.5){ P.stuck=0; P.job=null; P.wp=null; } }   // 被東西擋住:換一個地方走
       else { let df=(P.look??(P.look=Math.random()*6.28))-g.rotation.y; if(Math.random()<dt*.3) P.look=Math.random()*6.28; while(df>Math.PI) df-=2*Math.PI; while(df<-Math.PI) df+=2*Math.PI; g.rotation.y+=df*Math.min(1,dt*3); P.ph*=.9; }
-      P.hop=Math.max(0,P.hop-dt); const body=g.userData.body; body.position.y=Math.abs(Math.sin(P.ph))*.12+Math.sin(P.hop/.6*Math.PI)*.5; body.rotation.z=Math.sin(P.ph)*.06; if(!moving) body.rotation.x=Math.sin(tt*2)*.03;
+      P.hop=Math.max(0,P.hop-dt); const body=g.userData.body; body.position.y=Math.abs(Math.sin(P.ph))*.12+Math.sin(P.hop/.6*Math.PI)*.5; body.rotation.z=Math.sin(P.ph)*.06;
+      const side=Math.sin(g.rotation.y)*(camera.position.z-pp.z)-Math.cos(g.rotation.y)*(camera.position.x-pp.x);
+      body.userData.paint(side,moving?Math.sin(P.ph):Math.sin(tt*2)*.24);
       pp.y+=(groundY(pp.x,pp.z)-pp.y)*Math.min(1,dt*10); }
     function pat(){ if(!P.g) return; P.hop=.6; floatIcon("💗",P.g.position.clone().add(new THREE.Vector3(0,1.4,0))); toast(`🐾 ${esc(P.cfg.name||"寵物")} 好開心!`); }
     // 存好的寵物等島嶼全部建好、第一格畫面時才放上島(太早放的話障礙物清單還沒建好)
@@ -4236,16 +4356,50 @@ async function buildWorld(){
     const v=walk?walk.v:0, mv=v>.3; A.ph+=dt*(1.5+v*1.1); const bounce=mv?Math.abs(Math.sin(A.ph))*Math.min(.16,v*.012):0;
     g.position.set(nurse.position.x-fw.x*A.saddle.z,nurse.position.y+bounce,nurse.position.z-fw.z*A.saddle.z);
     const amp=Math.min(.75,.25+v*.04); [0,.6,Math.PI,Math.PI+.6].forEach((o,i)=>{ const l=A.legs[i]; l.rotation.x=mv?Math.sin(A.ph+o)*amp:l.rotation.x*.85; });
+    FARM.animateFace(A,dt,false);
     A.hd.rotation.x=mv?-.12+Math.sin(A.ph*2)*.05:A.hd.rotation.x*.9; A.tl.rotation.x=mv?-.45:A.tl.rotation.x*.9; A.tl.rotation.z=Math.sin(A.ph)*.15;
     ud.body.position.y=(A.saddle.y+bounce)/s-1.0; ud.body.rotation.set(mv?.12:0,0,0); ud.legs[0].rotation.set(-.6,0,-.5); ud.legs[1].rotation.set(-.6,0,.5);
     ud.armR.sh.rotation.set(-1.15,0,.12); ud.armR.fore.rotation.x=-.45; ud.armL.sh.rotation.set(-1.15,0,-.12); ud.armL.fore.rotation.x=-.45; faceCamera=false; }
-  function ranchCam(dest){ const P=FARM.PC, C=FARM.I.c, d=new THREE.Vector3(C.x-P.x,0,C.z-P.z).normalize(); camTo({pos:new THREE.Vector3(P.x+d.x*13,TOP+12,P.z+d.z*13),tgt:new THREE.Vector3(P.x-d.x*1.5,TOP+1,P.z-d.z*1.5)},dest,1600); }   // 鏡頭拉近到牧場與馬廄
-  function animalAt(g){ if(!FARM) return; const A=FARM.animalHold(g,20); if(!A) return; prep(); hideOrb(); snackStop(); danceT=0; viewIsl=FARM.I.i; faceCamera=false; ranchCam(g.position);
+  function ranchGreeting(animal){
+    toast(`<span class="ranch-greeting"><img src="img/animals/${animal.k}.webp" alt="" width="48" height="48" onerror="this.remove()"><span>${esc(animal.say)}</span></span>`);
+  }
+  function ranchCam(dest,animal){
+    const P=FARM.PC, C=FARM.I.c;
+    const inward=new THREE.Vector3(C.x-P.x,0,C.z-P.z).normalize();
+    if(animal){
+      const distance=Math.max(6.5,animal.h*2.15);
+      const tgt=dest.clone().setY(TOP+animal.h*.60);
+      const height=TOP+Math.max(2.65,animal.h*1.12);
+      let angle=animal.g.rotation.y+.65, best=Infinity;
+      for(const offset of [.65,-.65,1.15,-1.15,0]){
+        const direction=animal.g.rotation.y+offset;
+        const x=Math.sin(direction),z=Math.cos(direction);
+        let crowd=Math.abs(offset)*.11;
+        for(const other of FARM.ANIMALS){
+          if(other===animal)continue;
+          const dx=other.g.position.x-dest.x,dz=other.g.position.z-dest.z;
+          const ahead=dx*x+dz*z,cross=Math.abs(dx*z-dz*x);
+          const sightY=tgt.y+(height-tgt.y)*ahead/distance;
+          if(ahead>0&&ahead<distance&&cross<other.r*.85&&sightY<other.g.position.y+other.h){
+            crowd+=(1-cross/(other.r*.85))*(1-ahead/distance);
+          }
+        }
+        if(crowd<best){best=crowd;angle=direction;}
+      }
+      const pos=tgt.clone().add(new THREE.Vector3(Math.sin(angle)*distance,0,Math.cos(angle)*distance));
+      pos.y=height;
+      camTo({pos,tgt},dest,1350);
+      return;
+    }
+    camTo({pos:new THREE.Vector3(P.x+inward.x*13,TOP+12,P.z+inward.z*13),
+      tgt:new THREE.Vector3(P.x-inward.x*1.5,TOP+1,P.z-inward.z*1.5)},dest,1600);
+  }
+  function animalAt(g){ if(!FARM) return; const A=FARM.animalHold(g,20); if(!A) return; prep(); watchedAnimal=A; hideOrb(); snackStop(); danceT=0; viewIsl=FARM.I.i; faceCamera=false; ranchCam(g.position,A);
     route(pathTo(besides(g,A.r+1.0)),()=>{ faceTo(g); mode="idle"; floatIcon("💗",g.position.clone().add(new THREE.Vector3(0,A.h+.4,0)));
-      if(A.k==="horse"){ const p=g.position; nurse.position.set(p.x,nurse.position.y,p.z); nurse.quaternion.setFromAxisAngle(up0,g.rotation.y); rideStart(A); }   // 馬:騎上去
-      else { FARM.animalHold(g,4); toast(A.say); } }); }
+      if(A.k==="horse"){ ranchGreeting(A); const p=g.position; nurse.position.set(p.x,nurse.position.y,p.z); nurse.quaternion.setFromAxisAngle(up0,g.rotation.y); rideStart(A); }   // 馬:騎上去
+      else { FARM.animalHold(g,4); ranchGreeting(A); } }); }
   function stableAt(){ if(!FARM) return; prep(); hideOrb(); snackStop(); danceT=0; viewIsl=FARM.I.i; faceCamera=false; const s=FARM.stableStand(); ranchCam(s.p);
-    route(pathTo(s.p),()=>{ nurse.quaternion.setFromAxisAngle(up0,s.face); mode="idle"; toast("🐴 馬廄裡乾草香香的:栗子、阿驢、牛奶的馬房都整理好了,馬鞍和刷子掛在牆上。白天大家在前面的草地吃草,邊牧阿邊負責顧好大家!"); }); marker(s.p); }
+    route(pathTo(s.p),()=>{ nurse.quaternion.setFromAxisAngle(up0,s.face); mode="idle"; toast("🐴 馬廄裡乾草香香的:栗子、阿驢、牛奶的馬房都整理好了,馬鞍和刷子掛在牆上。黑白花馬墨點和淺灰馬銀霧會在前面的小圍場散步。"); }); marker(s.p); }
   function actOn(kind,obj){ if(kind==="store"){ storeAt(obj&&obj.userData.sec); return; } if(kind==="animal"){ if(MOUNT&&MOUNT.A.g===obj){ rideEnd(); return; } animalAt(obj); return; } if(kind==="stable"){ stableAt(); return; } if(kind==="farm"){ farmAt(obj.userData.plot); return; } if(kind==="barn"){ barnAt(obj); return; } if(kind==="seat"){ seatAt(obj); return; } if(kind==="wish"){ wishAt(obj); return; } if(kind==="palm") shakePalm(obj); else if(kind==="pick") collect(obj); else if(kind==="castle") sandPlay(obj); else if(kind==="ring") takeRing(obj); else if(kind==="board") takeBoard(obj); else if(kind==="vball") vballPlay(obj); else if(kind==="boat") boatToggle(obj); else if(kind==="heart") liftHeart(obj); else if(kind==="turtle") petTurtle(obj); }
   function petTurtle(g){ const T=TURTLES.list.find(x=>x.g===g); if(!T) return; const r=Math.hypot(g.position.x-T.I.c.x,g.position.z-T.I.c.z);
     if(r>T.I.R-.6){ toast("🐢 海龜正在海裡游泳,等牠上岸再來摸摸牠吧!"); return; }
@@ -4398,7 +4552,7 @@ async function buildWorld(){
       ud.armR.sh.rotation.set(-.95,0,.12); ud.armL.sh.rotation.set(-.85,0,-.12); ud.armR.fore.rotation.x=-.75; ud.armL.fore.rotation.x=-.85; toast("💗 愛心放好了!"); react("right"); } }
   /* ---------- 海龜:在島上慢慢爬,偶爾爬下海游一圈再回來 ---------- */
   const TURTLES=(()=>{ const list=[];
-    const shellM=M(0x7C9A3E,{roughness:.55}), scuteM=M(0x5E7C2C,{roughness:.5}), rimM=M(0xC9A35C,{roughness:.6}), bellyM=M(0xE9D9A6,{roughness:.7}), skinM=M(0x9CC46A,{roughness:.6}), spotM=M(0x6E9A45,{roughness:.6});
+
     // 走得到的地方:不靠近街區平台、樹、障礙物、手術室與中央工作站
     const ptOK=(I,x,z)=>{ const r=Math.hypot(x-I.c.x,z-I.c.z); if(r>I.R-1.4||r<(I.ring?I.ring+1:PR+2)) return false;
       if(!Object.values(D3).every(d=>Math.hypot(d.c.x-x,d.c.z-z)>PR+1.2)) return false; if(I.room&&I.room.near(x,z)) return false; if(Math.hypot(x-HUT.pos.x,z-HUT.pos.z)<6.5) return false;
@@ -4411,24 +4565,13 @@ async function buildWorld(){
     const nextSwim=(T,I,from)=>{ const a0=Math.atan2(from.z-I.c.z,from.x-I.c.x); for(const sg of [T.sg||1,-(T.sg||1)]) for(const st of [.6,.35]){ const a=a0+sg*st; const p=I.c.clone().add(new THREE.Vector3(Math.cos(a)*(I.R+8),0,Math.sin(a)*(I.R+8))); if(seaClear(I,from,p)){ T.sg=sg; return p; } } return null; };
     const pickLand=(I,from)=>{ for(let k=0;k<120;k++){ const a=Math.random()*Math.PI*2, r0=(I.ring?I.ring+1:PR+2), r=r0+Math.random()*(I.R-3-r0); const p=new THREE.Vector3(I.c.x+Math.cos(a)*r,0,I.c.z+Math.sin(a)*r); if(ptOK(I,p.x,p.z)&&(!from||clear(I,from,p))) return p; } return null; };
     const pickSea=(I,from)=>{ const a0=Math.atan2(from.z-I.c.z,from.x-I.c.x); for(let k=0;k<20;k++){ const a=a0+(k%2?1:-1)*Math.ceil(k/2)*.12; const p=I.c.clone().add(new THREE.Vector3(Math.cos(a)*(I.R+7),0,Math.sin(a)*(I.R+7))); if(clear(I,from,p,true)) return p; } return null; };
-    function mkTurtle(){ const g=new THREE.Group();
-      const shell=new THREE.Mesh(new THREE.SphereGeometry(.8,28,18,0,Math.PI*2,0,Math.PI/2),shellM); shell.scale.set(1,.85,1.2); shell.position.y=.28; g.add(shell);   // 圓鼓鼓的龜殼
-      const rim=new THREE.Mesh(new THREE.TorusGeometry(.8,.09,10,32),rimM); rim.rotation.x=Math.PI/2; rim.scale.set(1,1.2,1); rim.position.y=.28; g.add(rim);
-      const belly=new THREE.Mesh(new THREE.CylinderGeometry(.78,.7,.16,28),bellyM); belly.scale.z=1.2; belly.position.y=.2; g.add(belly);
-      // 龜甲上的六角形甲片
-      const sc=(x,z,r,tilt)=>{ const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r*1.05,.08,6),scuteM); const y=.28+.68*Math.sqrt(Math.max(0,1-(x*x)/(.8*.8)-(z*z)/(.96*.96))); m.position.set(x,y,z); m.rotation.set(-z*tilt,0,x*tilt); g.add(m); };
-      sc(0,0,.24,0); sc(0,.42,.2,.7); sc(0,-.42,.2,.7); [[.38,.2],[-.38,.2],[.38,-.22],[-.38,-.22]].forEach(([x,z])=>sc(x,z,.18,.9));
-      const neck=new THREE.Mesh(new THREE.CylinderGeometry(.15,.18,.35,12),skinM); neck.rotation.x=Math.PI/2-.35; neck.position.set(0,.36,1.0); g.add(neck);
-      const hd=new THREE.Group(); hd.position.set(0,.5,1.25); g.add(hd);
-      const head=new THREE.Mesh(new THREE.SphereGeometry(.26,16,12),skinM); head.scale.set(1,.85,1.15); hd.add(head);
-      for(const sx of [-.12,.12]){ const w=new THREE.Mesh(new THREE.SphereGeometry(.07,10,8),M(0xFFFFFF)); w.position.set(sx,.07,.17); hd.add(w); const e=new THREE.Mesh(new THREE.SphereGeometry(.045,8,6),M(0x1B1E22)); e.position.set(sx*1.05,.08,.22); hd.add(e); }
-      const smile=new THREE.Mesh(new THREE.TorusGeometry(.07,.012,6,12,Math.PI),M(0x3E5A22)); smile.rotation.set(0,0,Math.PI); smile.position.set(0,-.06,.27); hd.add(smile);
-      for(const [x,z] of [[.14,.05],[-.18,-.1]]){ const sp=new THREE.Mesh(new THREE.CircleGeometry(.05,10),spotM); sp.position.set(x,.18,z); sp.rotation.x=-Math.PI/2+.4; hd.add(sp); }
-      const fl=[[-.72,.5,1],[.72,.5,1],[-.6,-.6,0],[.6,-.6,0]].map(([x,z,front])=>{ const p=new THREE.Group(); p.position.set(x,.22,z); const sh=new THREE.Shape(); const L=front?.75:.42, Wd=front?.24:.2;
-        sh.moveTo(0,-Wd/2); sh.quadraticCurveTo(L*.6,-Wd*.8,L,0); sh.quadraticCurveTo(L*.6,Wd*.5,0,Wd/2); sh.lineTo(0,-Wd/2);
-        const m=new THREE.Mesh(new THREE.ExtrudeGeometry(sh,{depth:.07,bevelEnabled:true,bevelSize:.02,bevelThickness:.02,bevelSegments:2}),skinM); m.rotation.x=-Math.PI/2; if(x<0) m.scale.x=-1; m.rotation.z=front?(x<0?-.5:.5):(x<0?.6:-.6); p.add(m); g.add(p); return p; });
-      const tail=new THREE.Mesh(new THREE.ConeGeometry(.08,.25,8),skinM); tail.rotation.x=-Math.PI/2; tail.position.set(0,.24,-1.05); g.add(tail);
-      shadowy(g); return {g,fl,hd}; }
+    function mkTurtle(){
+      const g=illustratedAnimals.pet({kind:"turtle",acc:"wild"},2.5);
+      const fl=Array.from({length:4},()=>new THREE.Group());
+      const hd=new THREE.Group();
+      hd.position.y=.5;
+      return {g,fl,hd};
+    }
     [0,1,2,4,5].forEach((ii,n)=>{ const I=ISL[ii]; const T=mkTurtle(); const p0=pickLand(I); if(!p0) return; T.g.position.set(p0.x,TOP,p0.z); T.g.scale.setScalar(1.15); T.g.userData.act="turtle"; scene.add(T.g);
       list.push({...T,I,mode:"walk",tgt:pickLand(I,p0)||p0.clone(),wait:Math.random()*3,ph:n}); });
     return {list, update(dt,tt){ list.forEach(T=>{ const g=T.g, I=T.I;
@@ -4590,7 +4733,7 @@ async function buildWorld(){
   function barnPanel(){ farmModal(()=>{ const edible=Object.entries(FARMD.barn).filter(([n,v])=>v>0&&STORE_ITEM[n]);
       const rows=FARMD.plots.map((P,k)=>{ const cr=P&&FARM_BY[P.c]; const st=!P?"空地":P.s>=3?"✨ 可以收成":P.w?`${STAGE[P.s]} · 💧`:`${STAGE[P.s]} · 🏜️ 要澆水`;
         return `<button type="button" class="colit shopit food" data-goplot="${k}"><span class="ic">${P?(cr.id==="myst"?"🔮":cr.ic):"🟫"}</span><b>第 ${k+1} 畝</b><small>${st}</small></button>`; }).join("");
-      return `<h2>🏚️ 好麻吉農場倉庫</h2><p class="meta">點一畝田,小麻就走過去。</p><div class="colgrid">${rows}</div>
+      return `<div class="farm-heading"><img src="img/animals/barn.webp" alt="" width="56" height="56" onerror="this.remove()"><h2>好麻吉農場倉庫</h2></div><p class="meta">點一畝田,小麻就走過去。</p><div class="colgrid">${rows}</div>
         <h3 class="colh">🎒 種子袋</h3><p class="meta">${seedBag()}</p>
         <h3 class="colh">🧺 收成</h3><p class="meta">${barnTxt()}</p>`+
         (edible.length?`<p class="meta snote">自己種的蔬果可以拿到好麻吉超市的戶外座位吃:</p><div class="colgrid">${edible.map(([n,v])=>`<button type="button" class="colit shopit food" data-tray="${esc(n)}"><span class="ic">${farmIcon(n)}</span><b>${esc(n)}</b><small>有 ${v} · 放上托盤</small></button>`).join("")}</div>`:"")+
@@ -4657,24 +4800,22 @@ async function buildWorld(){
       const lb=new THREE.Mesh(new THREE.PlaneGeometry(.5,.3),new THREE.MeshStandardMaterial({map:label(160,96,"#FFFFFF",(c,W,H)=>{ c.fillStyle="#333"; c.font="bold 30px sans-serif"; c.textAlign="center"; c.textBaseline="middle"; c.fillText(o.n.length>8?o.n.slice(0,6)+"…":o.n,W/2,H/2); })})); lb.position.set(0,-.1,.08); g.add(lb); }
     else { const cv=new THREE.Mesh(new RoundedBoxGeometry(.8,1.05,.05,2,.04),[M(0xF2C230),M(0xF2C230),M(0xF2C230),M(0xF2C230),new THREE.MeshStandardMaterial({map:label(160,210,"#FFFDF6",(c,W,H)=>{ c.strokeStyle="#F2C230"; c.lineWidth=8; c.strokeRect(4,4,W-8,H-8); c.font="88px serif"; c.textAlign="center"; c.textBaseline="middle"; c.fillText(o.ic,W/2,H*.42); c.fillStyle="#333"; c.font="bold 22px sans-serif"; c.fillText(o.n.length>9?o.n.slice(0,8)+"…":o.n,W/2,H*.82); })}),M(0xF2C230)]); g.add(cv); }
     g.scale.setScalar(1.5); shadowy(g); return g; }
-  function mkCatch(o){ if(o.k==="med") return mkMed(o); const g=new THREE.Group(), mat=M(o.c,{roughness:.45}), eye=M(0x111111,{roughness:.2});
-    if(o.k==="fish"){ const b=new THREE.Mesh(new THREE.SphereGeometry(.42,18,12),o.gold?new THREE.MeshStandardMaterial({color:o.c,metalness:.7,roughness:.25,emissive:0x5A4000,emissiveIntensity:.4}):mat); b.scale.set(1.5,.85,.5); g.add(b);
-      const t=new THREE.Mesh(new THREE.ConeGeometry(.32,.45,4),mat); t.rotation.z=Math.PI/2; t.position.x=-.78; t.scale.z=.3; g.add(t);
-      for(const x of [.15,-.25]){ const band=new THREE.Mesh(new THREE.TorusGeometry(.3,.05,6,18),M(o.s)); band.rotation.y=Math.PI/2; band.position.x=x; band.scale.set(1,1.15,.7); g.add(band); }
-      for(const z of [-.2,.2]){ const e=new THREE.Mesh(new THREE.SphereGeometry(.06,8,6),eye); e.position.set(.42,.08,z); g.add(e); } }
-    else if(o.k==="puffer"){ g.add(new THREE.Mesh(new THREE.SphereGeometry(.5,16,12),mat)); for(let i=0;i<26;i++){ const sp=new THREE.Mesh(new THREE.ConeGeometry(.05,.18,5),M(0xE0B040)); const v=new THREE.Vector3().randomDirection(); sp.position.copy(v.clone().multiplyScalar(.52)); sp.quaternion.setFromUnitVectors(up0,v); g.add(sp); }
-      for(const z of [-.22,.22]){ const e=new THREE.Mesh(new THREE.SphereGeometry(.08,8,6),eye); e.position.set(.42,.12,z); g.add(e); } }
-    else if(o.k==="octo"){ const h=new THREE.Mesh(new THREE.SphereGeometry(.42,16,12),mat); h.scale.y=1.15; h.position.y=.25; g.add(h);
-      for(let i=0;i<8;i++){ const a=i/8*Math.PI*2; const cv=new THREE.CatmullRomCurve3([new THREE.Vector3(Math.cos(a)*.2,0,Math.sin(a)*.2),new THREE.Vector3(Math.cos(a)*.45,-.35,Math.sin(a)*.45),new THREE.Vector3(Math.cos(a)*.6,-.55,Math.sin(a)*.6+.1)]); g.add(new THREE.Mesh(new THREE.TubeGeometry(cv,10,.06,6,false),mat)); }
-      for(const z of [-.16,.16]){ const e=new THREE.Mesh(new THREE.SphereGeometry(.07,8,6),eye); e.position.set(.36,.3,z); g.add(e); } }
-    else if(o.k==="star"){ const sh=new THREE.Shape(); for(let i=0;i<10;i++){ const a=i/10*Math.PI*2-Math.PI/2, rr=i%2?.22:.6; i?sh.lineTo(Math.cos(a)*rr,Math.sin(a)*rr):sh.moveTo(Math.cos(a)*rr,Math.sin(a)*rr); } g.add(new THREE.Mesh(new THREE.ExtrudeGeometry(sh,{depth:.12,bevelEnabled:true,bevelSize:.05,bevelThickness:.05,bevelSegments:2}),mat)); }
-    else if(o.k==="boot"){ const l=new THREE.Mesh(new RoundedBoxGeometry(.4,.8,.4,2,.08),mat); l.position.y=.2; g.add(l); const f=new THREE.Mesh(new RoundedBoxGeometry(.75,.28,.42,2,.1),mat); f.position.set(.2,-.25,0); g.add(f);
-      const weed=new THREE.Mesh(new THREE.TorusGeometry(.2,.03,5,12,Math.PI*1.3),M(0x3E9A5E)); weed.position.set(0,.65,0); g.add(weed); }
-    else if(o.k==="crab"){ const b=new THREE.Mesh(new THREE.SphereGeometry(.38,14,10),mat); b.scale.set(1.3,.6,1); g.add(b);
-      for(const sx of [-1,1]){ const cl=new THREE.Mesh(new THREE.SphereGeometry(.15,10,8),mat); cl.scale.set(1,.7,1.3); cl.position.set(.45,.05,sx*.38); g.add(cl);
-        for(let k=0;k<3;k++){ const lg=new THREE.Mesh(new THREE.CylinderGeometry(.03,.03,.4,5),mat); lg.position.set(-.15+k*.15,-.1,sx*.42); lg.rotation.x=sx*1.1; g.add(lg); }
-        const e=new THREE.Mesh(new THREE.SphereGeometry(.05,8,6),eye); e.position.set(.3,.25,sx*.1); g.add(e); } }
-    shadowy(g); return g; }
+  function mkCatch(o){
+    if(o.k==="med") return mkMed(o);
+    if(o.k!=="boot"){
+      const art=illustratedAnimals.catchArt(o.k,o.c,o.s);
+      art.userData.sprite.center.set(.5,.42);
+      return art;
+    }
+    const g=new THREE.Group(), mat=M(o.c,{roughness:.45});
+    const leg=new THREE.Mesh(new RoundedBoxGeometry(.4,.8,.4,2,.08),mat);
+    leg.position.y=.2; g.add(leg);
+    const foot=new THREE.Mesh(new RoundedBoxGeometry(.75,.28,.42,2,.06),mat);
+    foot.position.set(.2,-.25,0); g.add(foot);
+    const weed=new THREE.Mesh(new THREE.TorusGeometry(.2,.03,5,12,Math.PI*1.3),M(0x3E9A5E));
+    weed.position.set(0,.65,0); g.add(weed);
+    shadowy(g); return g;
+  }
   function pickCatch(){ if(Math.random()<.35){ const it=rollMed(); return {n:it.n,k:"med",med:it.med,ic:it.ic,gold:it.r>=3}; } const tot=CATCH.reduce((a,b)=>a+b.w,0); let r=Math.random()*tot; for(const c of CATCH){ r-=c.w; if(r<=0) return c; } return CATCH[0]; }
   function fishStart(){ if(orLocked()){ lockMsg(); return; } rideEnd(); loungeEnd(); sandEnd(); hideOrb(); if(FISH){ fishEnd(); return; } if(OFF){ offEnd(()=>fishStart()); return; } releaseIV(); if(bookEl) closeBook(); danceT=0;
     if(focus){ focus=null; target=null; setHud(); try{ history.replaceState(null,"",location.pathname+location.search); }catch(e){} }
@@ -4688,7 +4829,7 @@ async function buildWorld(){
     route(pathTo(stand),()=>{ if(!FISH) return; FISH.phase="cast"; FISH.t=0; setTools(false); FROD.rod.visible=true; nurse.quaternion.setFromAxisAngle(up0,Math.atan2(dir.x,dir.z)); faceCamera=false;
       const side=new THREE.Vector3(-dir.z,0,dir.x); tweenCam(stand.clone().addScaledVector(side,11).addScaledVector(dir,-7).add(new THREE.Vector3(0,7.5,0)),stand.clone().addScaledVector(dir,3.5).add(new THREE.Vector3(0,2.2,0)),1300); });
     marker(stand); }
-  function fishEnd(){ loungeEnd(); seatEnd(); sandEnd(); hideOrb(); if(BUSY&&BUSY.k==="pick"&&BUSY.obj.userData.item==="寄居蟹"){ BUSY.obj.userData.held=false; BUSY.obj.position.copy(BUSY.from); } if(BUSY){ BUSY=null; if(mode==="busy") mode="idle"; } if(!FISH) return; FISH=null; FROD.rod.visible=false; FROD.line.visible=false; FROD.bob.visible=false; if(FCATCH){ scene.remove(FCATCH); FCATCH=null; }
+  function fishEnd(){ loungeEnd(); seatEnd(); sandEnd(); hideOrb(); if(BUSY&&BUSY.k==="pick"&&BUSY.obj.userData.item==="寄居蟹"){ BUSY.obj.userData.held=false; BUSY.obj.position.copy(BUSY.from); } if(BUSY){ BUSY=null; if(mode==="busy") mode="idle"; } if(!FISH) return; FISH=null; FROD.rod.visible=false; FROD.line.visible=false; FROD.bob.visible=false; if(FCATCH){ FCATCH.userData.dispose?.(); scene.remove(FCATCH); FCATCH=null; }
     setTools(true); const ud=nurse.userData; ud.armR.sh.rotation.set(-.95,0,.12); ud.armR.fore.rotation.x=-.75; ud.armL.sh.rotation.set(-.85,0,-.12); ud.armL.fore.rotation.x=-.85; FROD.rod.rotation.x=.85;
     if(mode==="fish") mode="idle"; faceCamera=true; { const ot=document.getElementById("offToggle"); if(ot&&!OFF) ot.textContent="🏖️ 下班"; } }
   function fishTick(dt,tt){ if(!FISH||FISH.phase==="walk"||walk) return; FISH.t+=dt; const ud=nurse.userData, F=FISH, t=F.t;
@@ -4706,7 +4847,8 @@ async function buildWorld(){
       if(k>=1){ F.phase="show"; F.t=0; FISHN++; const bag=bagAdd(F.c.n); toast(`🎣 釣到了 ${F.c.gold?"✨ ":""}${F.c.k==="med"?F.c.ic+" ":""}${F.c.n}!<small>(今天第 ${FISHN} 個 · ${bag})</small>`,F.c.gold?"unlock":"coin"); react(F.c.k==="boot"?"wrong":F.c.gold?"unlock":"right"); } }
     else if(F.phase==="show"){ pitch=.1; const above=nurse.position.clone().addScaledVector(F.dir,1.6).add(new THREE.Vector3(0,4.6,0)); bob=above.clone().add(new THREE.Vector3(0,Math.sin(tt*3)*.08,0));
       FCATCH.position.copy(bob).add(new THREE.Vector3(0,-.55,0)); FCATCH.rotation.x=Math.sin(tt*9)*.35;
-      if(t>1.9){ scene.remove(FCATCH); FCATCH=null; poof(bob.clone().add(new THREE.Vector3(0,-3,0))); F.phase="cast"; F.t=0; } }
+      const card=FCATCH.userData.sprite; if(card)card.material.rotation=Math.sin(tt*9)*.2;
+      if(t>1.9){ FCATCH.userData.dispose?.(); scene.remove(FCATCH); FCATCH=null; poof(bob.clone().add(new THREE.Vector3(0,-3,0))); F.phase="cast"; F.t=0; } }
     FROD.rod.rotation.x=pitch; FROD.bob.visible=true; FROD.bob.position.copy(bob); FROD.line.visible=true;
     nurse.updateMatrixWorld(); FROD.tip.getWorldPosition(tipW);
     const arr=FROD.line.geometry.attributes.position.array, sag=F.phase==="wait"||F.phase==="bite"?.8:.2;
@@ -4870,7 +5012,7 @@ async function buildWorld(){
     const emC=document.createElement("canvas"); emC.width=emC.height=640; const emT=new THREE.CanvasTexture(emC); emT.colorSpace=THREE.SRGBColorSpace; emT.anisotropy=8;
     const emMat=new THREE.MeshStandardMaterial({map:emT,transparent:true,alphaTest:.04,metalness:.15,roughness:.38,color:0xFFFFFF,emissive:0x3A2A0E,emissiveIntensity:.35});
     const emSize=Math.min(H*.62,L*.6); const em=new THREE.Mesh(new THREE.PlaneGeometry(emSize,emSize),emMat); em.position.set(0,BASE+H*.62,-DEP/2-.03); em.rotation.y=Math.PI; shelf.add(em);
-    svgImg(sid).then(im=>{ if(!im) return; goldEmblem(emC,im); emT.needsUpdate=true; });
+    districtImage(sid).then(im=>{ if(!im) return; goldEmblem(emC,im); emT.needsUpdate=true; });
     for(const sx of [-1,1]){ const sc=new THREE.Mesh(new THREE.SphereGeometry(.05,8,6),BRASS); sc.position.set(sx*(plW/2-.12),BASE+H+.12,DEP/2+.16); shelf.add(sc); }
     // a warm little lamp glow inside the case
     const glow=new THREE.PointLight(0xFFD9A0,2.5,8,2); glow.position.set(0,BASE+H-.5,.9); shelf.add(glow); d.glow=glow; d.shelfTop=BASE+H+1.7;
@@ -4929,7 +5071,7 @@ async function buildWorld(){
   function jumpOffDuty(){ if(!OFF) return; const v=OFF.v; if(v) v.visible=false; if(OFF.x&&OFF.x.v2) OFF.x.v2.visible=false; ENV.taken=null; const ud=nurse.userData; ud.setOutfit("scrub"); nurse.quaternion.identity(); ud.body.position.y=0; ud.body.rotation.set(0,0,0); ud.head.rotation.set(0,0,0);
     ud.legs.forEach(l=>l.rotation.set(0,0,0)); ud.armR.sh.rotation.set(-.95,0,.12); ud.armR.fore.rotation.x=-.75; ud.armL.sh.rotation.set(-.85,0,-.12); ud.armL.fore.rotation.x=-.85; OFF=null; setHud(); }
   function camTo(vw,dest,ms){ if(islandAt(nurse.position)!==islandAt(dest)){ chase={vw}; camTween=null; controls.enabled=true; } else { chase=null; tweenCam(vw.pos,vw.tgt,ms); } }
-  function goIsland(i,instant){ if(i!==3&&orLocked()){ lockMsg(); return; } if(instant||i===3) rideEnd(); fishEnd(); if(OFF){ if(instant){ jumpOffDuty(); } else { offEnd(()=>goIsland(i)); return; } } if(bookEl) closeBook();
+  function goIsland(i,instant){ if(i!==3&&orLocked()){ lockMsg(); return; } watchedAnimal=null; if(instant||i===3) rideEnd(); fishEnd(); if(OFF){ if(instant){ jumpOffDuty(); } else { offEnd(()=>goIsland(i)); return; } } if(bookEl) closeBook();
     if(focus){ focus=null; target=null; try{ history.replaceState(null,"",location.pathname+location.search); }catch(e){} }
     viewIsl=i; setHud(); const I=ISL[i];
     if(instant&&I.room){ snackStop(); const R=I.room, hv=homeView(); tweenCam(hv.pos,hv.tgt,900);
@@ -4950,6 +5092,24 @@ async function buildWorld(){
   new ResizeObserver(resize).observe(stage); resize();
   nurse.position.set(HUT.front.x,TOP,HUT.front.z);
   if(ENV.raining() && !location.hash) goHut(true);
+  nurse.traverse(object=>{
+    if(object.isMesh&&!Array.isArray(object.material))inkWorld.subject(object,nurse);
+  });
+  let watchedAnimal=null;
+  const focusPoint=new THREE.Vector3();
+  function drawingSubject(){
+    if(MOUNT)return MOUNT.A.g;
+    const target=controls.target;
+    const within=(g,h)=>focusPoint.copy(g.position).addScaledVector(up0,h*.47).distanceToSquared(target);
+    if(watchedAnimal&&within(watchedAnimal.g,watchedAnimal.h)<20)return watchedAnimal.g;
+    let subject=null,closest=18;
+    for(const animal of FARM?.ANIMALS||[]){
+      const distance=within(animal.g,animal.h);
+      if(distance<closest){closest=distance;subject=animal.g;}
+    }
+    if(within(nurse,3.4*nurse.scale.x)<closest)subject=nurse;
+    return subject;
+  }
   const clock=new THREE.Clock(); const ease=k=>k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
   const tmpQ=new THREE.Quaternion(), up=new THREE.Vector3(0,1,0);
   renderer.setAnimationLoop(()=>{
@@ -5027,7 +5187,7 @@ async function buildWorld(){
     { const IB=!OFF&&!(FOLLOW&&NET.role==="guest"&&NET.follow)?BLD.find(B=>B.cam&&(B.inside(nurse.position)||(INCAM&&INCAM.B===B&&B.within(nurse.position)))):null;
       if(IB&&(!INCAM||INCAM.B!==IB)){ INCAM={B:IB,off:incamOff(IB)}; chase=null; camTween=null; controls.enabled=true; controls.minDistance=1.6; controls.maxDistance=8; camera.near=.2; camera.fov=innerWidth<innerHeight?72:60; camera.updateProjectionMatrix(); }
       else if(!IB&&INCAM){ const off=camera.position.clone().sub(controls.target).setY(0); if(off.lengthSq()<.01) off.set(0,0,1); off.setLength(15); off.y=10; INCAM=null;
-        controls.minDistance=9; controls.maxDistance=290; camera.near=.5; camera.fov=innerWidth<innerHeight?58:46; camera.updateProjectionMatrix(); if(!chase&&!walk) tweenCam(nurse.position.clone().add(off),nurse.position.clone().setY(TOP+1.2),900); }
+        controls.minDistance=6.4; controls.maxDistance=290; camera.near=.5; camera.fov=innerWidth<innerHeight?58:46; camera.updateProjectionMatrix(); if(!chase&&!walk) tweenCam(nurse.position.clone().add(off),nurse.position.clone().setY(TOP+1.2),900); }
       if(INCAM){ const B=INCAM.B, k=Math.min(1,rdt*5), ty=nurse.position.y+1.35;
         controls.target.lerp(_ict.set(nurse.position.x,ty,nurse.position.z),k);
         if(orbDrag||!INCAM.off) INCAM.off=camera.position.clone().sub(controls.target);   // 使用者拖曳轉角度時,記下新的角度
@@ -5056,7 +5216,19 @@ async function buildWorld(){
     sunFollow(ISL[viewIsl]||ISL[0]); if(FRAME%2===0||FRAME<3) renderer.shadowMap.needsUpdate=true; prTick(rawDt);
     if(FRAME===2) scene.traverse(m=>{ if(m.isMesh&&m.castShadow&&tinyMesh(m)) m.castShadow=false; });   // 建好場景後再掃一次:太小的零件不投影子
     farCull();
-    renderer.render(scene,camera); placeLabels();
+    if(FARM) for(const animal of FARM.ANIMALS) animal.redraw(camera);
+    for(const {animal,kind} of seaAnimals) if(animal.visible){
+      const y=animal.rotation.y;
+      faceIllustration(animal,Math.cos(y),-Math.sin(y),Math.sin(tt*(kind==="flying"?24:6)),animal.rotation.z);
+    }
+    for(const turtle of TURTLES.list){
+      const y=turtle.g.rotation.y;
+      faceIllustration(turtle.g,Math.sin(y),Math.cos(y),turtle.fl[0].rotation.y,0,(turtle.hd.position.y-.5)*28);
+    }
+    const showNurse=nurse.visible;
+    if(MOUNT) nurse.visible=false;
+    try{ inkWorld.render(scene,camera,controls.target,drawingSubject()); }finally{ nurse.visible=showNurse; }
+    placeLabels();
   });
 
   /* ---------- 島嶼佈置:從佈置面板選東西,點島上的地面放下去(存在 localStorage 的 island-deco:[種類, x, z, 角度]) ----------
