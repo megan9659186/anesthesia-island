@@ -1,5 +1,5 @@
 /* 深度與角色遮罩讓墨線在全景和近景上有不同層次。 */
-function createInkWorld(THREE,renderer){
+function createInkWorld(THREE,renderer,bright){
   const buffer=new THREE.WebGLRenderTarget(1,1,{
     minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,depthBuffer:true
   });
@@ -14,7 +14,7 @@ function createInkWorld(THREE,renderer){
   const uniforms={
     painting:{value:buffer.texture},depthMap:{value:buffer.depthTexture},
     reserveMap:{value:reserved.texture},
-    pixel:{value:new THREE.Vector2(1,1)},near:{value:.5},far:{value:1400},
+    pixel:{value:new THREE.Vector2(1,1)},projection:{value:new THREE.Vector4()},
     close:{value:0},focusDepth:{value:30}
   };
 
@@ -65,30 +65,22 @@ function createInkWorld(THREE,renderer){
     fragmentShader:`
       uniform sampler2D painting,depthMap,reserveMap;
       uniform vec2 pixel;
-      uniform float near,far,close,focusDepth;
+      uniform float close,focusDepth;
+      uniform vec4 projection;
       varying vec2 point;
-      float hash(vec2 p){
-        p=fract(p*vec2(123.34,456.21));
-        p+=dot(p,p+45.32);
-        return fract(p.x*p.y);
+      float paper(vec2 v){
+        vec3 p=fract(vec3(v.xyx)*.1031);
+        p+=dot(p,p.yzx+33.33);
+        return fract((p.x+p.y)*p.z);
       }
       float wash(vec2 p){
-        vec2 q=floor(p),a=fract(p);
-        a=a*a*(3.-2.*a);
-        return mix(mix(hash(q),hash(q+vec2(1.,0.)),a.x),mix(hash(q+vec2(0.,1.)),hash(q+1.),a.x),a.y);
+        vec2 b=floor(p),f=smoothstep(vec2(0.),vec2(1.),fract(p));
+        return mix(mix(paper(b),paper(b+vec2(1.,0.)),f.x),mix(paper(b+vec2(0.,1.)),paper(b+1.),f.x),f.y);
       }
       float dist(vec2 p){
         float d=texture2D(depthMap,p).r;
-        return near*far/(far-d*(far-near));
-      }
-      vec3 legacy(vec3 raw,float grain,float paper,float ridge,float edge,float horizon){
-        vec3 color=pow(max(raw,vec3(.0001)),vec3(.73));
-        float light=dot(color,vec3(.33,.49,.18));
-        color=mix(color,vec3(light),.12);
-        color=mix(color,vec3(.97,.89,.71),.095+paper*.09);
-        color+=grain*mix(.54,1.,light);
-        vec3 pen=mix(vec3(.17,.108,.075),vec3(.28,.228,.15),light);
-        return mix(color,pen,max(ridge*.62*horizon,edge*.50));
+        float z=2.*d-1.;
+        return (projection.y-z*projection.w)/(projection.x-z*projection.z);
       }
       float solidShift(float color){
         float steps=color*8.;
@@ -97,9 +89,7 @@ function createInkWorld(THREE,renderer){
       float subjectAt(vec2 p){ return texture2D(reserveMap,p).g; }
       void main(){
         vec3 raw=texture2D(painting,point).rgb;
-        vec2 xy=point/pixel;
-        float jitter=wash(xy*.18);
-        vec2 offset=pixel*(1.0+jitter*.40);
+        vec2 offset=pixel;
         vec2 dx=vec2(offset.x,0.),dy=vec2(0.,offset.y);
         float center=dist(point);
         float axial=max(abs(dist(point+dx)+dist(point-dx)-2.*center),
@@ -111,19 +101,6 @@ function createInkWorld(THREE,renderer){
         float edge=smoothstep(.16,.36,contrast);
         float horizon=1.-smoothstep(100.,260.,center);
         vec2 masks=texture2D(reserveMap,point).rg;
-        if(masks.r>.5){
-          float grain=(hash(xy)-.5)*.036+(wash(xy*.115)-.5)*.040;
-          vec2 oldOffset=pixel*(1.05+wash(xy*.10)*.75);
-          vec2 ox=vec2(oldOffset.x,0.),oy=vec2(0.,oldOffset.y);
-          float oldAxial=max(abs(dist(point+ox)+dist(point-ox)-2.*center),
-            abs(dist(point+oy)+dist(point-oy)-2.*center));
-          float oldRidge=smoothstep(.006,.028,oldAxial/max(14.,center));
-          float oldEdge=max(length(texture2D(painting,point-ox).rgb-texture2D(painting,point+ox).rgb),
-            length(texture2D(painting,point-oy).rgb-texture2D(painting,point+oy).rgb));
-          gl_FragColor=vec4(legacy(raw,grain,wash(xy*.014),oldRidge,smoothstep(.19,.40,oldEdge),
-            1.-smoothstep(125.,320.,center)),1.);
-          return;
-        }
         // 中心主角的外框取自遮罩內緣，線條不會染到背景。
         vec2 ox=vec2(pixel.x*(1.25+close*1.1),0.);
         vec2 oy=vec2(0.,pixel.y*(1.25+close*1.1));
@@ -136,16 +113,30 @@ function createInkWorld(THREE,renderer){
         float distant=max(behind,aerial*.72);
         float merge=(1.-edge)*(1.-ridge*horizon);
         vec3 softBase=mix(raw,(raw*2.+l+r+b+t)/6.,merge*.49);
-        vec3 color=pow(max(softBase,vec3(.0001)),vec3(.71));
+        vec3 color=pow(max(softBase,vec3(.0001)),vec3(.48));
         float lum=dot(color,vec3(.29,.55,.16));
         color*=mix(1.,solidShift(lum)/max(.08,lum),.39);
         color=mix(color,vec3(lum),distant*.29);
-        color=mix(color,vec3(.91,.90,.81),distant*.19);
+        color=mix(color,vec3(.90,.97,1.),distant*.19);
         float inner=edge*mix(.35,.59,subject);
         float structure=ridge*horizon*mix(.40,.69,subject);
         float line=max(inner,structure)*(1.-distant*.66);
-        line=max(line,outline*close*.91);
-        vec3 ink=mix(vec3(.27,.205,.14),vec3(.10,.057,.033),subject);
+        line=max(line,outline*close*.91)*(1.-.6*masks.r);
+        vec3 ink=mix(vec3(.13,.24,.30),vec3(.08,.16,.22),subject);
+        if(${bright?"true":"false"}){
+          color=mix(vec3(lum),color,1.27);
+          color=(color-.5)*1.08+.52;
+          ink=vec3(.24,.13,.075);
+        }else{
+          vec2 uv=gl_FragCoord.xy;
+          float fiber=paper(uv)-.5;
+          float stain=.6*wash(uv*.07)+.4*wash(uv*.22)-.5;
+          color=mix(vec3(lum),color,.91);
+          color=mix(color,vec3(.992,.979,.955),.06);
+          color+=.065*fiber+.085*stain;
+          ink=vec3(.24,.15,.10);
+          line*=.84+.34*stain;
+        }
         gl_FragColor=vec4(mix(color,ink,line),1.);
       }
     `
@@ -168,7 +159,8 @@ function createInkWorld(THREE,renderer){
         resolution.value.copy(size);
         uniforms.pixel.value.set(1/size.x,1/size.y);
       }
-      uniforms.near.value=camera.near; uniforms.far.value=camera.far;
+      const m=camera.projectionMatrix.elements;
+      uniforms.projection.value.set(m[10],m[14],m[11],m[15]);
       renderer.setRenderTarget(buffer);
       renderer.render(scene,camera);
 

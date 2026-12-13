@@ -120,7 +120,7 @@ function createPaintedRanchArt(THREE,subject){
       previous=key;
       const neckRotation=transform(rig.neck,-pose.head*.72);
       const tailRotation=transform(rig.tail,pose.tail*.42);
-      const stepRotations=rig.legs.map((leg,i)=>transform(leg,pose.legs[i]*.86));
+
       for(let i=0;i<influences.length;i++){
         const {u,v,neck,tail,leg,weight}=influences[i];
         let x=u,y=v;
@@ -133,10 +133,14 @@ function createPaintedRanchArt(THREE,subject){
         }
         if(tail>.001)[x,y]=bend(x,y,tailRotation,aspect,tail);
         if(weight>.001){
-          [x,y]=bend(x,y,stepRotations[leg],aspect,weight);
-          y-=Math.max(0,pose.legs[leg])*.065*weight;
+          const [,hip,,foot]=rig.legs[leg];
+          const t=THREE.MathUtils.clamp((v-hip)/(foot-hip),0,1);
+          const lift=pose.lift[leg];
+          const knee=4*t*(1-t)*(leg<2?-.032:.025)*lift;
+          x+=(knee-t*pose.legs[leg]*(foot-hip))*weight/aspect;
+          y+=t*weight*((kind==="rabbit"?0:pose.bob)-lift*.052);
         }
-        position.setXYZ(i,x-.5,1-y-.038,0);
+        position.setXYZ(i,x-.5,1-y-.038+pose.bob,0);
       }
       position.needsUpdate=true;
       return art;

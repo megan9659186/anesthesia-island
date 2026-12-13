@@ -31,9 +31,12 @@ if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostnam
   <div class="toolbar">
     <button class="wxtoggle menubtn" id="menuToggle" type="button" aria-expanded="true" aria-label="收合選單">✕ 收合</button>
     <div class="seg" role="group" aria-label="檢視方式">
-      <button id="v3d" type="button" aria-pressed="true">手繪島嶼</button>
+      <button id="v3d" type="button" aria-pressed="true">島嶼地圖</button>
       <button id="vList" type="button" aria-pressed="false">書目清單</button>
     </div>
+    <strong class="menuGroup study">學習與探索</strong>
+    <strong class="menuGroup play">小麻與生活</strong>
+    <strong class="menuGroup settings">島嶼設定</strong>
     <button class="wxtoggle" id="sndToggle" type="button" aria-pressed="false" title="bossa nova 背景音樂與海浪聲">🔇 音樂關</button>
     <button class="wxtoggle" id="wxToggle" type="button" aria-expanded="false">⛅ 天氣與時間</button>
     <div class="wxbar closed" id="wxbar">
@@ -42,7 +45,7 @@ if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostnam
       <span class="lbl">天氣</span>
       <div class="seg wx" id="wx" role="group" aria-label="天氣"><button type="button" data-w="clear" aria-pressed="true">晴天</button><button type="button" data-w="overcast" aria-pressed="false">陰天</button><button type="button" data-w="drizzle" aria-pressed="false">毛毛雨</button><button type="button" data-w="typhoon" aria-pressed="false">颱風天</button><button type="button" data-w="rainbow" aria-pressed="false">彩虹</button><button type="button" data-w="snow" aria-pressed="false">下雪</button></div>
     </div>
-    <button class="wxtoggle" id="islToggle" type="button" aria-expanded="false">🏝️ 換島</button>
+    <button class="wxtoggle" id="islToggle" type="button" aria-expanded="false">🏝️ 切換島嶼</button>
     <div class="wxbar closed islbar" id="islbar" role="group" aria-label="換島"><span class="lbl">要去哪一座島?</span></div>
     <button class="wxtoggle coinbtn" id="coinToggle" type="button" aria-expanded="false"><i class="gc" aria-hidden="true"></i> 0</button>
     <div class="wxbar closed skillbar" id="skillbar" role="group" aria-label="金幣與技能"></div>
@@ -59,11 +62,11 @@ if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostnam
     <button class="wxtoggle" id="wrongToggle" type="button">📕 錯題本</button>
     <button class="wxtoggle" id="colToggle" type="button">📒 收集冊</button>
     <button class="wxtoggle" id="petToggle" type="button">🐾 寵物</button>
-    <button class="wxtoggle" id="offToggle" type="button" aria-expanded="false">🏖️ 下班</button>
+    <button class="wxtoggle" id="offToggle" type="button" aria-expanded="false">🏖️ 下班活動</button>
     <div class="wxbar closed offbar" id="offbar" role="group" aria-label="下班活動">
       <span class="lbl">下班囉!想做什麼?</span>
       <button type="button" class="offbtn" data-off="free">🏊 換泳裝去游泳</button>
-      <button type="button" class="offbtn" data-off="snorkel">🤿 換泳裝去浮潛</button>
+      <button type="button" class="offbtn" data-off="snorkel">🤿 潛水探索海底</button>
       <button type="button" class="offbtn" data-off="swim">🐬 換泳裝騎海豚</button>
       <button type="button" class="offbtn" data-off="hawaii">🌺 夏威夷衫開帆船</button>
       <button type="button" class="offbtn" data-off="fish">🎣 去海邊釣魚</button>
@@ -128,9 +131,11 @@ if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostnam
 <script src="js/icons.js"></script>
 <script src="js/overview.js"></script>
 <script src="js/cloud.js"></script>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="importmap">{"imports":{"three":"./three/build/three.module.js"}}</script>
 <script src="js/products.js"></script>
 <script src="js/ink-world.js"></script>
 <script src="js/ranch-art.js"></script>
 <script src="js/ranch-animals.js"></script>
+<script src="js/countryside.js"></script>
+<script src="js/reef.js"></script>
 <script src="js/island.js"></script>

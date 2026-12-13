@@ -76,15 +76,41 @@ function createRanchAnimalBuilders(THREE,inkWorld) {
     let last="",side=1;
     const a={g,hd,jaw,tl,legs,h,graze,drop,look:[eyelid],hop:kind==="rabbit",
       ...(kind==="horse"&&{saddle:{y:2.67,z:.025}})};
+    // 每個週期先支撐，再抬腳回擺。前後足錯開四分之一圈，快跑才換對角步。
+    const stride={cow:.43,sheep:.46,donkey:.48,rabbit:.78,collie:.84}[kind]||.51;
+    a.bob=0;
+    a.gait=(distance,dt,speed)=>{
+      const trot=(kind==="collie"&&speed>2)||speed>3.5;
+      const length=h*stride*(trot&&kind!=="collie"?1.65:1);
+      a.ph+=distance/length*2*Math.PI;
+      const cycle=a.ph/(2*Math.PI)%1;
+      const settle=1-Math.exp(-dt*15);
+      const hop=Math.sin(Math.PI*Math.min(1,cycle/.78));
+      a.bob+=((distance?(a.hop?.18*hop:.009*(1-Math.cos(4*Math.PI*cycle)))*h:0)-a.bob)*settle;
+      legs.forEach((leg,i)=>{
+        const phase=(cycle+(trot?[0,.5,.5,0]:[0,.5,.25,.75])[i])%1;
+        const contact=trot?.46:.62;
+        const swing=Math.max(0,(phase-contact)/(1-contact));
+        let reach=phase<contact?1-2*phase/contact:-Math.cos(Math.PI*swing);
+        let lift=Math.sin(Math.PI*swing);
+        if(a.hop){
+          reach=(i<2?1:-1)*Math.sin(2*Math.PI*cycle);
+          lift=i<2?hop:Math.max(0,Math.sin(2*Math.PI*(cycle-.32)));
+        }
+        leg.rotation.x=distance?reach*(trot?.34:.29):leg.rotation.x*(1-settle);
+        leg.userData.lift=distance?lift:(leg.userData.lift||0)*(1-settle);
+      });
+    };
     a.redraw=camera=>{
       depth.copy(g.position).project(camera);
       if(depth.z>1||Math.abs(depth.x)>1.35||Math.abs(depth.y)>1.40)return;
-      cameraDirection.copy(camera.position).sub(g.position).normalize();
+      camera.getWorldDirection(cameraDirection).negate();
       const across=Math.sin(g.rotation.y)*cameraDirection.z-Math.cos(g.rotation.y)*cameraDirection.x;
-      if(Math.abs(across)>.12)side=across>0?1:-1;
+      if(Math.abs(across)>.12)side=across>0?-1:1;
       const flatten=.84+.16*Math.abs(across);
       const q=(n,step)=>Math.round(n/step)*step;
-      const pose={legs:legs.map(l=>q(l.rotation.x,.052)),tail:q(tl.rotation.z,.07),
+      const pose={bob:q(a.bob/h,.002),lift:legs.map(l=>q(l.userData.lift||0,.04)),
+        legs:legs.map(l=>q(l.rotation.x,.012)),tail:q(tl.rotation.z,.07),
         head:q(hd.rotation.x*.86,.055),chew:q(jaw.rotation.x*32,.95),open:q(eyelid.scale.y,.22)};
       const art=illustration.render(camera,pose,side,flatten);
       if(!riderLayer)return;
@@ -92,7 +118,7 @@ function createRanchAnimalBuilders(THREE,inkWorld) {
       if(!riderLayer.visible)return;
       riderLayer.scale.set(art.width,art.height,1);
       g.getWorldQuaternion(facing).invert();
-      riderLayer.position.copy(cameraDirection).applyQuaternion(facing).multiplyScalar(.035);
+      riderLayer.position.copy(cameraDirection).multiplyScalar(.035).addScaledVector(depth.set(0,1,0).applyQuaternion(camera.quaternion),a.bob).applyQuaternion(facing);
       if(side===last)return;
       last=side;
       const map=riderLayer.material.map;

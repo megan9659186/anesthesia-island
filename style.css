@@ -701,3 +701,64 @@ body.immersive .ttl{background:#dec092}
 body.immersive .menubtn,body.immersive.tools-closed .menubtn,
 .seg button[aria-pressed="true"],.dbar.mini .back,.hud.useexit{background:#4f694d}
 body.immersive .wxtoggle:hover,.dbar.mini .dsw:hover,.lbl3:hover{background:#f8e6bd}
+
+/* 白底的地圖工具列 */
+:root{--paper-wash:#fff;--paper:#fff;--paper-line:#dde9ef;--ink:#213d50;--ink-2:#38576b;--ink-3:#536f80;--frame:#cbdfe8;--accent:#107978;--surface-2:#f3f9fc}
+.menuGroup{display:none}
+body.immersive :is(.ttl,.hud.hint,.hud.reset,.seg,.wxbar,.lbl3,.toast,.wxtoggle),.about .box,.intro .card,.book .page,.orpanel{
+  border:1px solid var(--frame);border-radius:14px;background:white;color:var(--ink);box-shadow:0 3px 12px #234e6514
+}
+body.immersive .ttl b{color:#116d76}
+body.immersive .ttl span{color:var(--ink-2)}
+body.immersive .toolbar{z-index:8;pointer-events:auto}
+body.immersive:not(.tools-closed) .toolbar{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:min(256px,94vw);
+  align-items:stretch;gap:5px;padding:10px;background:white;border:1px solid var(--frame);
+  box-shadow:0 5px 18px #123d551c;border-radius:18px;max-height:calc(100dvh - 72px);overflow:auto;overscroll-behavior:contain
+}
+body.immersive .toolbar>.seg,.menuGroup,#menuToggle{grid-column:1/-1}
+body.immersive .toolbar>.seg{background:#eff6f9;border:none;box-shadow:none;border-radius:11px}
+.toolbar>.seg button{flex:1;padding:7px 3px;border-radius:9px}
+.seg button[aria-pressed=true],body.immersive.tools-closed .menubtn,.hud.useexit,.dbar.mini .back{background:#107978;color:white;box-shadow:none;border:none}
+body.immersive .toolbar>.wxtoggle:not(.menubtn){padding:9px 6px;justify-content:center;border-radius:9px;background:#f2f7fa;font-size:13px;border:1px solid transparent;box-shadow:none}
+body.immersive .toolbar>.wxtoggle:not(.menubtn):is(:hover,[aria-expanded=true]){background:#def5ef;border-color:#9bd7ce;color:#04675e}
+body.immersive:not(.tools-closed) #menuToggle{position:sticky;top:-10px;z-index:1;justify-content:space-between;color:#20475e;background:white;border:none;border-radius:0;box-shadow:none;padding:8px;font-size:16px}
+body.immersive:not(.tools-closed) #menuToggle:after{content:"×";font-size:21px;line-height:1}
+body.immersive .menuGroup{display:block;padding:6px 4px 1px;color:#38767c;font-size:12px;letter-spacing:.08em}
+.study{order:1}
+#islToggle,#dailyToggle,#wrongToggle,#colToggle{order:2}
+.play{order:3}
+#faceToggle,#lookToggle,#petToggle,#decoToggle,#offToggle,#coinToggle{order:4}
+.settings{order:5}
+#sndToggle,#wxToggle,#netToggle{order:6}
+#netToggle{grid-column:1/-1}
+body.immersive .toolbar>.wxbar:not(.closed){position:fixed;right:280px;top:14px;z-index:2;align-items:stretch;max-width:calc(100vw - 300px);padding:14px}
+body.immersive .wxbar .seg{flex-wrap:wrap}
+@media(max-width:700px){
+  body.immersive .toolbar>.wxbar:not(.closed){right:12px;top:69px;max-width:calc(100vw - 24px);width:min(340px,94vw)}
+  body.immersive .toolbar:has(.wxbar:not(.closed)) #menuToggle{position:fixed;right:12px;top:12px;width:220px;border-radius:12px;padding:11px}
+  body.immersive:not(.tools-closed) .toolbar:has(.wxbar:not(.closed)){background:transparent;border:none;box-shadow:none;pointer-events:none}
+  body.immersive .toolbar:has(.wxbar:not(.closed))>:not(.wxbar,#menuToggle){visibility:hidden}
+}
+:root{--surface:#fff;--line:#d9e6ed;--bg:#f6fbff}
+@media(max-width:700px){
+  body.immersive .toolbar:has(.wxbar:not(.closed)) #menuToggle:after{content:none}
+  body.immersive .hud.hint{max-width:calc(100vw - 124px);white-space:normal}
+  body.immersive:not(.tools-closed) .ttl{display:none}
+}
+@media(max-width:700px){
+  body.immersive:not(.tools-closed) .toasts{top:auto;bottom:82px;width:90vw;z-index:7}
+}
+
+#reef{position:fixed;inset:0;margin:0;padding:0;border:0;max-width:none;max-height:none;width:100vw;height:100dvh;background:#11496d;color:#124960;font:600 16px system-ui;overflow:hidden}
+#reef canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
+#reef .tank,#reef button,#reef output{position:absolute;top:16px;padding:11px 18px;background:white;border:0;border-radius:19px;box-shadow:0 4px 16px #003d5d38}
+#reef .tank{left:16px;min-width:145px;font-variant-numeric:tabular-nums}
+#reef meter{display:block;width:100%;height:16px}
+#reef .low{color:#bc2337;outline:3px solid #ff5861}
+#reef button{right:16px;background:#075874;color:white;cursor:pointer;font:inherit}
+#reef output{top:auto;bottom:24px;left:50%;transform:translateX(-50%);width:max-content;max-width:82%;text-align:center}
+#reef section{position:absolute;inset:0;background:#082441cf;color:white;text-align:center;padding:32vh 10% 0}
+#reef strong{display:block;font-size:28px;margin-bottom:14px}
+#reef section button{position:static;display:block;margin:25px auto;background:white;color:#125a74}
+#leaveMarket{position:absolute;bottom:64px;left:16px;z-index:12;background:#086c70;color:white;font:600 15px system-ui;border:2px solid white;padding:10px 18px;border-radius:18px;cursor:pointer}
