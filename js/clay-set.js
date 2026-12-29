@@ -1,5 +1,6 @@
-/* 定格黏土偶風格試做(網址加 ?style=stopmotion&island=8 才會用到,平常的畫風完全不受影響)。
-   把農場島當成一座小小的攝影棚:動物的頭、身體、腳用「黏土塊融合」捏成真的 3D,
+/* 定格黏土偶:整座麻醉島現在的畫風(2026-12-29 起是預設;網址加 ?style=classic 可以看原本的畫風)。
+   農場島的動物、石牆與材質在這裡,其他八座島的黏土佈景在 js/clay-isle.js。
+   把島當成一座小小的攝影棚:動物的頭、身體、腳用「黏土塊融合」捏成真的 3D,
    只有真正的毛髮(羊毛、鬃毛、尾巴、頸毛)才蓬蓬的,沒有毛的地方都露出手捏黏土,
    圍牆是一塊塊石頭,樹是一簇簇小葉子。動物、石牆、樹都是原創造型。 */
 function createClaySet(THREE){
@@ -28,21 +29,21 @@ function createClaySet(THREE){
     }`;
   const boil={value:0};     // 定格動畫每拍幾張,黏土表面就會微微變動
   function clayMaterial(options={},depth=1,grip=2.6){     // grip 越大,指痕越小越密
-    const m=new THREE.MeshStandardMaterial({roughness:.58,...options}),slabs=!!options.vertexColors;      // slabs:貼上去的黏土片,邊緣逐像素算才會俐落
+    const m=new THREE.MeshStandardMaterial({roughness:.58,...options}),slabs=!!options.vertexColors,feel={value:new THREE.Vector2(depth,grip)};      // slabs:貼上去的黏土片,邊緣逐像素算才會俐落
     m.onBeforeCompile=s=>{
-      s.uniforms.boil=boil;
+      s.uniforms.boil=boil;s.uniforms.clayGrip=feel;
       s.vertexShader="varying vec3 vClay;\n"+s.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvClay=position;"+(slabs?"vSlab=slab;vSlabHue=slabHue;":""));
       if(slabs)s.vertexShader="attribute float slab;attribute vec3 slabHue;varying float vSlab;varying vec3 vSlabHue;\n"+s.vertexShader;
-      s.fragmentShader=`${slabs?"varying float vSlab;varying vec3 vSlabHue;":""}varying vec3 vClay;uniform float boil;${noise}\n`+s.fragmentShader
+      s.fragmentShader=`${slabs?"varying float vSlab;varying vec3 vSlabHue;":""}varying vec3 vClay;uniform float boil;uniform vec2 clayGrip;${noise}\n`+s.fragmentShader
         .replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>
           float claySize=length(fwidth(vClay)),clayFine=1.-smoothstep(.006,.03,claySize);
           vec3 clayAt=vClay+boil*.013;
-          normal=cBump(-vViewPosition,normal,${depth.toFixed(2)}*(${slabs?`.036*cNoise(clayAt*${grip.toFixed(2)})+.018*cNoise(clayAt*vec3(2.,2.8,2.)*${grip.toFixed(2)}+3.)+.038*cThumb(clayAt*${grip.toFixed(2)})
-            +.0028*cNoise(clayAt*vec3(11.,24.,14.)+2.*cNoise(clayAt*4.))*clayFine+.0005*cPress((vClay+boil*.004)*${(grip/2.2).toFixed(2)})*clayFine`
+          normal=cBump(-vViewPosition,normal,clayGrip.x*(${slabs?`.036*cNoise(clayAt*clayGrip.y)+.018*cNoise(clayAt*vec3(2.,2.8,2.)*clayGrip.y+3.)+.038*cThumb(clayAt*clayGrip.y)
+            +.0028*cNoise(clayAt*vec3(11.,24.,14.)+2.*cNoise(clayAt*4.))*clayFine+.0005*cPress((vClay+boil*.004)*(clayGrip.y/2.2))*clayFine`
             :`.026*cNoise(clayAt*3.0)+.006*cNoise(clayAt*13.)*clayFine+.0008*cPress(vClay+boil*.02)*clayFine`}));`)      // 指痕只捏在動物身上,建築維持平整
         .replace("#include <color_fragment>","#include <color_fragment>\n"+(slabs?"float slabEdge=max(fwidth(vSlab),.002);diffuseColor.rgb=mix(vSlabHue,diffuseColor.rgb,smoothstep(-slabEdge,slabEdge,vSlab))*(1.-.30*exp(-pow(vSlab/(.012+slabEdge),2.)));":"")+"diffuseColor.rgb*=.93+.14*cNoise(vClay*2.6+4.);");
     };
-    m.customProgramCacheKey=()=>"clay"+depth+"/"+grip+slabs;
+    m.customProgramCacheKey=()=>"clay"+slabs;      // 深淺與大小用變數傳進去,所有黏土共用同一套繪圖程式,載入才不會慢
     return m;
   }
 
@@ -94,6 +95,8 @@ function createClaySet(THREE){
     const corner=[[0,0,0],[1,0,0],[0,1,0],[1,1,0],[0,0,1],[1,0,1],[0,1,1],[1,1,1]];
     const edges=[[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
     for(let z=0;z<nz-1;z++)for(let y=0;y<ny-1;y++)for(let x=0;x<nx-1;x++){
+      const o=at(x,y,z),s=grid[o]<0;       // 八個角都在裡面或都在外面:沒有表面,不用算
+      if(s===(grid[o+1]<0)&&s===(grid[o+nx]<0)&&s===(grid[o+nx+1]<0)&&s===(grid[o+nx*ny]<0)&&s===(grid[o+nx*ny+1]<0)&&s===(grid[o+nx*ny+nx]<0)&&s===(grid[o+nx*ny+nx+1]<0))continue;
       const f=corner.map(c=>grid[at(x+c[0],y+c[1],z+c[2])]);
       let sx=0,sy=0,sz=0,m=0;
       for(const [i,j] of edges)if((f[i]<0)!==(f[j]<0)){
@@ -496,9 +499,9 @@ function createClaySet(THREE){
     }
     g.add(leaf);
     const inside=new THREE.MeshStandardMaterial({color:0x3f5a26,roughness:1});
-    for(const p of puffs){const m=new THREE.Mesh(ball,inside);m.position.set(p[0],p[1],p[2]);m.scale.set(p[3]*.93,p[3]*.80,p[3]*.93);g.add(m);}
+    const cores=new THREE.InstancedMesh(ball,inside,puffs.length);o.rotation.set(0,0,0);puffs.forEach((p,i)=>{o.position.set(p[0],p[1],p[2]);o.scale.set(p[3]*.93,p[3]*.80,p[3]*.93);o.updateMatrix();cores.setMatrixAt(i,o.matrix);});g.add(cores);
     const apple=clayMaterial({color:fruit,roughness:.32},.4);
-    for(let i=0;i<13;i++){const p=puffs[(i*3)%puffs.length],a=i*2.4,m=new THREE.Mesh(ball,apple);m.scale.setScalar(.115);m.position.set(p[0]+Math.cos(a)*p[3]*1.0,p[1]-.10+Math.sin(i*1.7)*p[3]*.45,p[2]+Math.sin(a)*p[3]*1.0);g.add(m);}
+    const fruits=new THREE.InstancedMesh(ball,apple,13);o.scale.setScalar(.115);for(let i=0;i<13;i++){const p=puffs[(i*3)%puffs.length],a=i*2.4;o.position.set(p[0]+Math.cos(a)*p[3]*1.0,p[1]-.10+Math.sin(i*1.7)*p[3]*.45,p[2]+Math.sin(a)*p[3]*1.0);o.updateMatrix();fruits.setMatrixAt(i,o.matrix);}g.add(fruits);
     g.traverse(m=>{if(m.isMesh){m.castShadow=m.receiveShadow=true;}});
     leaf.raycast=()=>{};
     return g;
@@ -531,14 +534,14 @@ function createClaySet(THREE){
     mesh.castShadow=mesh.receiveShadow=true;return mesh;
   }
   // 草叢:牆腳與草地上一撮撮的植絨草。ok(x,z) 決定哪裡可以長
-  function tufts(radius,ok){
+  function tufts(radius,ok,most=7500){
     const g=new THREE.BufferGeometry(),P=[],N=[];
     for(let i=0;i<7;i++){const a=i*2.4,x=Math.cos(a)*.07,z=Math.sin(a)*.07,b=a+1.57,w=.026,h=.13+.06*((i*5)%3);
       P.push(x+Math.cos(b)*w,0,z+Math.sin(b)*w,x-Math.cos(b)*w,0,z-Math.sin(b)*w,x*2.6,h,z*2.6);for(let k=0;k<3;k++)N.push(0,1,0);}
     g.setAttribute("position",new THREE.Float32BufferAttribute(P,3));g.setAttribute("normal",new THREE.Float32BufferAttribute(N,3));
     g.setIndex(Array.from({length:7},(_,i)=>[i*3,i*3+1,i*3+2,i*3+1,i*3,i*3+2]).flat());    // 兩面都畫,而且都朝上受光,才不會一半是黑的
     const list=[];
-    for(let i=0;i<16000&&list.length<7500;i++){
+    for(let i=0;i<most*2.15&&list.length<most;i++){
       const edge=i%3===0,a=rand()*6.283,r=edge?radius-1.35-rand()*rand()*1.6:Math.sqrt(rand())*(radius-1.6),x=Math.sin(a)*r,z=Math.cos(a)*r;
       if(ok(x,z))list.push([x,z,edge?1.25:.62+rand()*.4]);
     }
@@ -561,23 +564,37 @@ function createClaySet(THREE){
       y+=rh;
     }
   }
+  // 廣場:一塊塊壓平的黏土石板,圍成一圈一圈
+  function cobbles(c,w,h){
+    c.fillStyle="#8d7650";c.fillRect(0,0,w,h);c.translate(w/2,h/2);const R=w/2;
+    for(let ring=0;ring<7;ring++){
+      const r0=ring*R/7,r1=(ring+1)*R/7,n=ring?Math.round(ring*6.2):1;
+      for(let i=0;i<n;i++){
+        const a=(i+ring*.37)/n*6.2832,s=3.1416/n-.022*7/(ring+1)*.62;
+        const path=k=>{c.beginPath();if(ring){c.arc(0,0,r1-3-k,a-s,a+s);c.arc(0,0,r0+3+k,a+s,a-s,true);}else c.arc(0,0,r1-3-k,0,7);c.closePath();};
+        const l=66+rand()*13,t=30+rand()*8;c.lineJoin="round";
+        c.fillStyle=c.strokeStyle=`hsl(${t} 30% ${l*.82}%)`;c.lineWidth=5;path(4);c.fill();c.stroke();c.fillStyle=c.strokeStyle=`hsl(${t} 34% ${l}%)`;c.lineWidth=4;path(7);c.fill();c.stroke();
+      }
+    }
+  }
   // 讓佈景裡原本的東西也像上了漆的模型:有貼圖的加上凹凸,顏色收成自然一點
-  function dress(root,keep=false){
+  function dress(root,keep=false,skip=null,depth=.7){
     const seen=new Set();
-    root.traverse(o=>{
-      if(!o.isMesh)return;
+    (function walk(o){
+      if(skip&&skip.has(o))return;for(const c of o.children)walk(c);
+      if(!o.isMesh||!o.material)return;
       for(const m of [].concat(o.material)){
         if(seen.has(m)||!m.isMeshStandardMaterial||m.vertexColors||m.customProgramCacheKey().startsWith("clay")||m.customProgramCacheKey().startsWith("wool"))continue;
         seen.add(m);
         if(m.map){if(!m.bumpMap){m.bumpMap=m.map;m.bumpScale=2.2;}m.roughness=Math.max(m.roughness,.75);}
         else if(m.metalness<.3&&!m.transparent){
           if(!keep){const hsl={};m.color.getHSL(hsl);m.color.setHSL(hsl.h,hsl.s*.80,hsl.l*.94);}
-          const worn=clayMaterial({},.7);m.onBeforeCompile=worn.onBeforeCompile;m.customProgramCacheKey=worn.customProgramCacheKey;
+          const worn=clayMaterial({},depth);m.onBeforeCompile=worn.onBeforeCompile;m.customProgramCacheKey=worn.customProgramCacheKey;
         }
         m.needsUpdate=true;
       }
-    });
+    })(root);
   }
   function step(){wind.value=tick()/12%1000;boil.value=Math.floor(performance.now()/250)%3;}
-  return {puppet,hen,tree,stoneWall,tufts,masonry,dress,eyeball,step,noise};
+  return {puppet,hen,tree,stoneWall,tufts,masonry,cobbles,dress,eyeball,step,noise,part,skins,clayMaterial};
 }

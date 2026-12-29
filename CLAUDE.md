@@ -16,6 +16,9 @@ js/assemble.js      把各街區檔組回 ISLAND_DATA = {sys, topics, links, ali
 js/icons.js         各街區的原創 SVG 醫學插圖
 js/overview.js      麻醉對各器官系統影響的總覽表（OVERVIEW）
 js/cloud.js         雲端帳號（帳號＋密碼登入、換裝置接續紀錄；Firebase）。要在 island.js 之前載入
+js/styles.js        畫風：攝影棚燈光後製、草地、海、天空（預設 stopmotion 黏土偶；?style=classic 看原本畫風）
+js/clay-set.js      黏土材質（指痕）、黏土塊融合 sculpt()、農場動物、樹、草叢、石牆
+js/clay-isle.js     其他八座島的黏土：寵物與海邊動物、街區圖案浮雕、把方塊圓柱揉圓的 mold()、小花與鵝卵石
 js/products.js      好麻吉超市每一樣商品的外觀（SPEC；canvas 畫出實物樣子，island.js 再沿輪廓做成 3D 放進櫃子）。要在 island.js 之前載入
 firestore.rules     Firestore 安全規則（貼到 Firebase 主控台；每個人只能讀寫自己的紀錄）
 img/qrcode.svg      網站網址的 QR code（說明視窗用）
@@ -55,6 +58,8 @@ tools/collision-check.js  自動檢查穿模（不會被網站載入；改到會
 - 內容一律用自己的話重點整理、改寫，不大段照貼教科書原文（網站是公開的）。
 - 介面用繁體中文，醫學術語保留英文。
 - **回答 Megan 一律用繁體中文。** 每一次回覆、說明、摘要都用繁體中文（程式碼、檔名、指令照原樣）。
+
+- **整座麻醉島都是定格黏土偶畫風**（2026-12-29 起的預設）。身體、建築、器材都是手捏黏土，只有真正的毛髮才蓬鬆；造型要原創。蓋好島之後 `clayIsle.mold(scene)` 會自動把方塊、圓柱揉圓並換成黏土材質；**之後才產生的東西**（像玩家佈置）要自己呼叫 `clayIsle.mold(g)`。新的小動物用 `clay-isle.js` 的 `critter()` 捏成 3D，不要再用平面插畫。
 
 ## 技術規則
 

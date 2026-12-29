@@ -209,7 +209,7 @@ async function afterLogin(u) {
   setMeta({ u, uid: user.uid, v: 0 }); setState("sync");
   let d = null; try { d = await ref().get(); } catch (e) { setState("err"); return; }
   const local = snapshot();
-  if (!d.exists) { raw.set(DIRTY, "1"); await push(true); toast("☁️ 登入成功!這台裝置的紀錄已存到帳號"); return; }
+  if (!d.exists) { raw.set(DIRTY, "1"); await push(true); toast(raw.get(DIRTY) ? "☁️ 已登入,但紀錄還沒存上去,有網路時會自動再存" : "☁️ 登入成功!這台裝置的紀錄已存到帳號"); return; }
   const doc = d.data();
   if (same(doc.data, local)) { setMeta(Object.assign(meta(), { v: doc.v || 0 })); raw.rm(DIRTY); setState("ok"); toast("☁️ 登入成功"); return; }
   if (!hasProgress(local)) { apply(doc, "☁️ 登入成功,已載入帳號裡的紀錄"); return; }
@@ -226,7 +226,7 @@ function choose(doc, q, note) {
     <button type="button" class="cpick" data-c="here"><b>這台裝置的紀錄</b><span>${sumHTML(snapshot())}</span></button>
     <p class="cnote">${note}</p>`, "pick");
   m.querySelector('[data-c="cloud"]').onclick = () => { m.remove(); apply(doc, "☁️ 已載入帳號裡的紀錄"); };
-  m.querySelector('[data-c="here"]').onclick = async () => { m.remove(); raw.set(DIRTY, "1"); await push(true); toast("☁️ 已用這台裝置的紀錄存到帳號"); };
+  m.querySelector('[data-c="here"]').onclick = async () => { m.remove(); raw.set(DIRTY, "1"); await push(true); toast(raw.get(DIRTY) ? "☁️ 紀錄還沒存上去,有網路時會自動再存" : "☁️ 已用這台裝置的紀錄存到帳號"); };
 }
 
 function account() {

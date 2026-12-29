@@ -1,5 +1,5 @@
-/* 風格試做:網址加 ?style=papercut(剪紙)、clay(黏土)、felt(羊毛氈)、crayon(蠟筆童書)、pixel(像素)、stopmotion(定格黏土偶,立體的部分在 js/clay-set.js)才會用到,
-   平常的畫風完全不受影響。目前只針對好麻吉農場島調整(試看:?style=clay&island=8)。
+/* 畫風:stopmotion(定格黏土偶,立體的部分在 js/clay-set.js、js/clay-isle.js)是整座麻醉島的預設畫風。
+   其他是試做,網址加 ?style=papercut(剪紙)、clay(黏土)、felt(羊毛氈)、crayon(蠟筆童書)、pixel(像素)才會用到,只針對好麻吉農場島調整;?style=classic 是原本的畫風。
    做法:① 立體材質的明暗(剪紙、蠟筆、像素改成一階一階平塗);② 最後合成時依深度畫出各種材質的邊緣、影子與紋理;
          ③ 草地、果樹、海浪、天空用同一套構圖,換成各材質的畫法(layer)。 */
 const STYLE_KINDS=["papercut","clay","felt","crayon","pixel","stopmotion"];
@@ -454,7 +454,7 @@ function createStyleKit(THREE,kind){
     }
   }
   // 植絨草皮與踩實的泥土路
-  function turf(c,radius,scale,lanes){
+  function turf(c,radius,scale,lanes,hub=0){
     let seed=911;const rand=()=>((seed=seed*16807%2147483647)/2147483647);
     c.fillStyle="#7f9a45";c.fillRect(-radius,-radius,radius*2,radius*2);
     const dab=(x,z,rx,ry,col,a=0)=>{c.fillStyle=col;c.beginPath();c.ellipse(x,z,rx,ry,a,0,7);c.fill();};
@@ -463,9 +463,14 @@ function createStyleKit(THREE,kind){
       g.addColorStop(0,["#5f8036","#9db356","#8a7f45","#6f9440"][i%4]+"55");g.addColorStop(1,"#7f9a4500");dab(x,z,s,s,g);
     }
     c.lineWidth=.028;
-    for(let i=0;i<70000;i++){
+    for(let i=0,most=Math.min(70000,radius*radius*90);i<most;i++){
       const a=rand()*6.283,r=radius*Math.sqrt(rand()),x=Math.cos(a)*r,z=Math.sin(a)*r,t=rand()*6.283;
       c.strokeStyle=["#4f6f2c88","#a9bf6299","#c3cd7a66","#64853899"][i%4];c.beginPath();c.moveTo(x,z);c.lineTo(x+Math.cos(t)*.13,z+Math.sin(t)*.13);c.stroke();
+    }
+    if(hub)for(let pass=0;pass<3;pass++){      // 小路匯集的中央廣場
+      c.fillStyle=["#7d6a42","#a08660","#b39a70"][pass];c.beginPath();
+      for(let i=0;i<=120;i++){const a=i/120*6.2832,r=hub+.10-pass*.16+(rand()-.5)*.16;c.lineTo(Math.cos(a)*r,Math.sin(a)*r);}
+      c.fill();
     }
     for(const {angle,start,end,width} of lanes){
       c.save();c.rotate(angle);
@@ -484,6 +489,6 @@ function createStyleKit(THREE,kind){
     c.fillStyle="#849f49";c.fillRect(0,0,w,h);let seed=77;const rand=()=>((seed=seed*16807%2147483647)/2147483647);
     for(let i=0;i<7000;i++){const x=rand()*w,y=rand()*h,t=rand()*6.283;c.strokeStyle=["#54753088","#abc16699","#c6cf7f55","#69893b99"][i%4];c.beginPath();c.moveTo(x,y);c.lineTo(x+Math.cos(t)*5,y+Math.sin(t)*5);c.stroke();}
   }
-  if(kind==="stopmotion")return {fragment,sea:resin,sky:backdrop,lawn:turf,meadow:flock,tree,farm:8};
+  if(kind==="stopmotion")return {all:true,fragment,sea:resin,sky:backdrop,lawn:turf,meadow:flock,tree,farm:8};
   return {fragment,sea,sky,lawn,meadow,tree,farm:8};
 }

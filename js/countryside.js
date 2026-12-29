@@ -1,7 +1,7 @@
 // 各島共用一張地表貼圖，依橋頭和科別的實際位置繪路，避免額外的碰撞物。
 function paintCountryside(THREE,scene,islands,bridges,districts,trees,top,bright,texture,paper=null){
   for(const island of islands){
-    const radius=island.R-2.25, cut=paper&&island.i===paper.farm, size=cut?2048:radius>20?1024:768;
+    const radius=island.R-2.25, cut=paper&&(paper.all||island.i===paper.farm), size=paper&&island.i===paper.farm?2048:cut?(radius>20?1536:1024):radius>20?1024:768;
     let seed=37+island.i;
     const rand=()=>((seed=seed*16807%2147483647)/2147483647);
     const map=texture(size,size,(c,w,h)=>{
@@ -12,7 +12,9 @@ function paintCountryside(THREE,scene,islands,bridges,districts,trees,top,bright
           const p=b.i===island.i?b.a:b.j===island.i?b.b:null;
           return p?[{angle:Math.atan2(p.z-island.c.z,p.x-island.c.x),start:4,end:radius+.1,width:2.8}]:[];
         });
-        paper.lawn(c,radius,scale,lanes);
+        const farm=island.i===paper.farm;
+        if(!farm&&island.dring)for(const d of districts.filter(d=>d.I===island))lanes.push({angle:Math.atan2(d.c.z-island.c.z,d.c.x-island.c.x),start:3,end:island.dring-4.5,width:2.1});
+        paper.lawn(c,radius,scale,lanes,farm||island.i===2||island.room||island.store?0:island.i===0?7.6:island.i===6?4.8:5.6);
         return;
       }
       c.fillStyle=(bright?['#99ca45','#8cc440','#a6d54a','#91c950','#9ad348','#7ac35b','#95c945','#99d34b','#91c035']:
@@ -103,6 +105,7 @@ function paintCountryside(THREE,scene,islands,bridges,districts,trees,top,bright
   const mat=new THREE.SpriteMaterial({map:paper?texture(512,512,paper.tree):bright?leaves:oak,alphaTest:.39,transparent:true});
   for(const [i,g] of trees.entries()){
     g.clear();
+    if(paper&&paper.grow){const h=3.9+i%4*.28,t=paper.grow(h,[0xd9432f,0xe89a2e,0xd9432f,0xe7b23a][i%4]);t.rotation.y=i*2.1;g.add(t);g.userData.crown=h*.9;continue;}
     const tree=new THREE.Sprite(mat);tree.center.set(.5,.035);
     const h=(bright?4.3:5.4)+i%4*.34;tree.scale.set(h,h,1);
     g.userData.crown=h*.8;g.add(tree);
