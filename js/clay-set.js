@@ -1,5 +1,6 @@
 /* 定格黏土偶風格試做(網址加 ?style=stopmotion&island=8 才會用到,平常的畫風完全不受影響)。
-   把農場島當成一座小小的攝影棚:動物用「黏土塊融合」捏成真的 3D,羊毛是一層層的短毛,
+   把農場島當成一座小小的攝影棚:動物的頭、身體、腳用「黏土塊融合」捏成真的 3D,
+   只有真正的毛髮(羊毛、鬃毛、尾巴、頸毛)才蓬蓬的,沒有毛的地方都露出手捏黏土,
    圍牆是一塊塊石頭,樹是一簇簇小葉子。動物、石牆、樹都是原創造型。 */
 function createClaySet(THREE){
   const V=(x,y,z)=>new THREE.Vector3(x,y,z);
@@ -14,29 +15,39 @@ function createClaySet(THREE){
       float ring=length(r*vec3(1.,1.4,1.))+.02*cNoise(p*6.);
       return sin(ring*150.)*(1.-smoothstep(.09,.19,ring))*step(.52,cHash(cell+3.));
     }
+    // 拇指壓過的淺凹面:邊緣柔和、大小形狀都不規則
+    float cThumb(vec3 p){
+      p+=.55*(vec3(cNoise(p*1.3),cNoise(p*1.3+11.),cNoise(p*1.3+23.))-.5);
+      vec3 cell=floor(p),r=p-cell-.5-.16*(vec3(cHash(cell+1.),cHash(cell+4.),cHash(cell+9.))-.5);
+      float d=length(r*(1.+.5*vec3(cHash(cell+2.),cHash(cell+5.),cHash(cell+8.))));
+      return -(1.-smoothstep(.0,.42,d))*(.35+.65*cHash(cell+6.));
+    }
     vec3 cBump(vec3 pos,vec3 n,float h){
       vec3 a=dFdx(pos),b=dFdy(pos),u=cross(b,n),v=cross(n,a);float det=dot(a,u);
       vec3 g=sign(det)*(dFdx(h)*u+dFdy(h)*v);return normalize(abs(det)*n-g);
     }`;
   const boil={value:0};     // 定格動畫每拍幾張,黏土表面就會微微變動
-  function clayMaterial(options={},depth=1){
-    const m=new THREE.MeshStandardMaterial({roughness:.58,...options});
+  function clayMaterial(options={},depth=1,grip=2.6){     // grip 越大,指痕越小越密
+    const m=new THREE.MeshStandardMaterial({roughness:.58,...options}),slabs=!!options.vertexColors;      // slabs:貼上去的黏土片,邊緣逐像素算才會俐落
     m.onBeforeCompile=s=>{
       s.uniforms.boil=boil;
-      s.vertexShader="varying vec3 vClay;\n"+s.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvClay=position;");
-      s.fragmentShader=`varying vec3 vClay;uniform float boil;${noise}\n`+s.fragmentShader
+      s.vertexShader="varying vec3 vClay;\n"+s.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvClay=position;"+(slabs?"vSlab=slab;vSlabHue=slabHue;":""));
+      if(slabs)s.vertexShader="attribute float slab;attribute vec3 slabHue;varying float vSlab;varying vec3 vSlabHue;\n"+s.vertexShader;
+      s.fragmentShader=`${slabs?"varying float vSlab;varying vec3 vSlabHue;":""}varying vec3 vClay;uniform float boil;${noise}\n`+s.fragmentShader
         .replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>
           float claySize=length(fwidth(vClay)),clayFine=1.-smoothstep(.006,.03,claySize);
           vec3 clayAt=vClay+boil*.013;
-          normal=cBump(-vViewPosition,normal,${depth.toFixed(2)}*(.026*cNoise(clayAt*3.0)+.006*cNoise(clayAt*13.)*clayFine+.0008*cPress(vClay+boil*.02)*clayFine));`)
-        .replace("#include <color_fragment>","#include <color_fragment>\ndiffuseColor.rgb*=.93+.14*cNoise(vClay*2.6+4.);");
+          normal=cBump(-vViewPosition,normal,${depth.toFixed(2)}*(${slabs?`.036*cNoise(clayAt*${grip.toFixed(2)})+.018*cNoise(clayAt*vec3(2.,2.8,2.)*${grip.toFixed(2)}+3.)+.038*cThumb(clayAt*${grip.toFixed(2)})
+            +.0028*cNoise(clayAt*vec3(11.,24.,14.)+2.*cNoise(clayAt*4.))*clayFine+.0005*cPress((vClay+boil*.004)*${(grip/2.2).toFixed(2)})*clayFine`
+            :`.026*cNoise(clayAt*3.0)+.006*cNoise(clayAt*13.)*clayFine+.0008*cPress(vClay+boil*.02)*clayFine`}));`)      // 指痕只捏在動物身上,建築維持平整
+        .replace("#include <color_fragment>","#include <color_fragment>\n"+(slabs?"float slabEdge=max(fwidth(vSlab),.002);diffuseColor.rgb=mix(vSlabHue,diffuseColor.rgb,smoothstep(-slabEdge,slabEdge,vSlab))*(1.-.30*exp(-pow(vSlab/(.012+slabEdge),2.)));":"")+"diffuseColor.rgb*=.93+.14*cNoise(vClay*2.6+4.);");
     };
-    m.customProgramCacheKey=()=>"clay"+depth;
+    m.customProgramCacheKey=()=>"clay"+depth+"/"+grip+slabs;
     return m;
   }
 
   /* ---------- 黏土塊融合:每一塊是兩端粗細可以不同的圓柱(a、b、ra、rb),k 是融合的圓滑程度 ----------
-     w 讓左右變寬或變窄;paint 只上色;cut 是壓一個凹洞;clip 只留 z 在兩個數字之間的部分。 */
+     w 讓左右變寬或變窄;paint 只上色(raise 讓它像一片貼上去的黏土,fur 讓那一塊長毛);cut 是壓一個凹洞;clip 只留 z 在兩個數字之間的部分。 */
   const hue=c=>new THREE.Color(c);
   function prepare(list){
     return list.map(p=>{
@@ -53,12 +64,14 @@ function createClaySet(THREE){
     if(p.above!==undefined)d=Math.max(d,p.above-y);
     return d;
   }
+  const wobble=(p,x,y,z)=>.07*p.ra*(Math.sin(x*3.6/p.ra+y*5)+Math.sin(z*8+y*7));    // 斑塊的邊緣不要太圓
   function shape(list){
-    const all=prepare(list),solid=all.filter(p=>!p.paint&&!p.cut),cuts=all.filter(p=>p.cut),paints=all.filter(p=>p.paint);
+    const all=prepare(list),solid=all.filter(p=>!p.paint&&!p.cut),cuts=all.filter(p=>p.cut),paints=all.filter(p=>p.paint),slabs=paints.filter(p=>p.raise);
     const field=(x,y,z)=>{
       let d=1e3;
       for(const p of solid){const e=reach(p,x,y,z),h=Math.max(0,1-Math.abs(d-e)/p.k);d=Math.min(d,e)-h*h*p.k*.25;}
       for(const p of cuts){const e=-reach(p,x,y,z),h=Math.max(0,1-Math.abs(d-e)/p.k);d=Math.max(d,e)+h*h*p.k*.25;}
+      if(d<.2&&d>-.2)for(const p of slabs){const e=reach(p,x,y,z);if(e<.03+.14*p.ra)d-=p.raise*(1-THREE.MathUtils.smoothstep(e+wobble(p,x,y,z),-.05,.03));}
       return d;
     };
     return {solid,cuts,paints,field};
@@ -74,7 +87,10 @@ function createClaySet(THREE){
     const n=[0,1,2].map(i=>Math.ceil((hi[i]-lo[i])/cell)+3),[nx,ny,nz]=n,at=(x,y,z)=>x+nx*(y+ny*z);
     const grid=new Float32Array(nx*ny*nz),ids=new Int32Array(nx*ny*nz).fill(-1),P=[],index=[];
     const X=i=>lo[0]+(i-1)*cell,Y=i=>lo[1]+(i-1)*cell,Z=i=>lo[2]+(i-1)*cell;
-    for(let z=0;z<nz;z++)for(let y=0;y<ny;y++)for(let x=0;x<nx;x++)grid[at(x,y,z)]=field(X(x),Y(y),Z(z));
+    for(let z=0;z<nz;z++)for(let y=0;y<ny;y++)for(let x=0;x<nx;){
+      const d=field(X(x),Y(y),Z(z));let skip=Math.max(1,Math.floor((Math.abs(d)-.12)*.8/cell));     // 離表面還遠的格子不用一格一格算
+      while(skip--&&x<nx)grid[at(x++,y,z)]=d;
+    }
     const corner=[[0,0,0],[1,0,0],[0,1,0],[1,1,0],[0,0,1],[1,0,1],[0,1,1],[1,1,1]];
     const edges=[[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
     for(let z=0;z<nz-1;z++)for(let y=0;y<ny-1;y++)for(let x=0;x<nx-1;x++){
@@ -93,7 +109,7 @@ function createClaySet(THREE){
       if(s!==(grid[at(x,y+1,z)]<0))quad(ids[at(x-1,y,z-1)],ids[at(x-1,y,z)],ids[at(x,y,z)],ids[at(x,y,z-1)],!s);
       if(s!==(grid[at(x,y,z+1)]<0))quad(ids[at(x-1,y-1,z)],ids[at(x,y-1,z)],ids[at(x,y,z)],ids[at(x-1,y,z)],!s);
     }
-    const N=new Float32Array(P.length),C=new Float32Array(P.length),F=coat&&new Float32Array(P.length/3),e=cell*.6,mix=new THREE.Color();
+    const N=new Float32Array(P.length),C=new Float32Array(P.length),F=coat&&new Float32Array(P.length/3),L=new Float32Array(P.length/3).fill(9),H=new Float32Array(P.length),e=cell*.6,mix=new THREE.Color();
     for(let i=0;i<P.length;i+=3){
       let gx,gy,gz;
       for(let k=0;k<2;k++){
@@ -104,19 +120,20 @@ function createClaySet(THREE){
       }
       N[i]=gx;N[i+1]=gy;N[i+2]=gz;
       const x=P[i],y=P[i+1],z=P[i+2];let r=0,g=0,b=0,sum=0,least=1e3;
-      for(const p of solid)least=Math.min(least,p.near=reach(p,x,y,z));
-      for(const p of solid){const w=Math.exp(-(p.near-least)*(p.sharp||34));r+=p.hue.r*w;g+=p.hue.g*w;b+=p.hue.b*w;sum+=w;}
+      let crisp=34;for(const p of solid){p.near=reach(p,x,y,z);if(p.near<least){least=p.near;crisp=p.sharp||34;}}
+      for(const p of solid){const w=Math.exp(-(p.near-least)*Math.max(crisp,p.sharp||34));r+=p.hue.r*w;g+=p.hue.g*w;b+=p.hue.b*w;sum+=w;}
       mix.setRGB(r/sum,g/sum,b/sum);
       for(const p of paints){
-        const wob=.07*p.ra*(Math.sin(x*9/p.ra*.4+y*5)+Math.sin(z*8+y*7));
-        mix.lerp(p.hue,1-THREE.MathUtils.smoothstep(reach(p,x,y,z)+wob,-cell*.5,cell*.5));
+        if(p.raise){const q=reach(p,x,y,z)+wobble(p,x,y,z);if(q<L[i/3]){L[i/3]=q;H[i]=p.hue.r;H[i+1]=p.hue.g;H[i+2]=p.hue.b;}continue;}
+        mix.lerp(p.hue,1-THREE.MathUtils.smoothstep(reach(p,x,y,z)+wobble(p,x,y,z),-cell*.5,cell*.5));
       }
       for(const p of cuts)mix.multiplyScalar(1-.45*(1-THREE.MathUtils.smoothstep(reach(p,x,y,z),0,.05)));
       C[i]=mix.r;C[i+1]=mix.g;C[i+2]=mix.b;
       if(coat){
         let len=0,all=0;
-        for(const p of solid){const w=Math.exp(-(p.near-least)*Math.min(p.sharp||18,60));len+=(p.fur??coat.length)*w;all+=w;}
+        for(const p of solid){const w=Math.exp(-(p.near-least)*Math.min(Math.max(crisp===34?18:crisp,p.sharp||18),160));len+=(p.fur??coat.length)*w;all+=w;}
         len/=all;
+        for(const p of paints)if(p.fur!==undefined)len+=(p.fur-len)*(1-THREE.MathUtils.smoothstep(reach(p,x,y,z),-.10,.03));
         for(const p of cuts)len*=THREE.MathUtils.smoothstep(reach(p,x,y,z),0,.05);
         for(const [bx,by,bz,br] of coat.bare||[])len*=THREE.MathUtils.smoothstep(Math.hypot(x-bx,y-by,z-bz),br*.92,br*1.5);
         F[i/3]=len;
@@ -126,6 +143,7 @@ function createClaySet(THREE){
     g.setAttribute("position",new THREE.Float32BufferAttribute(P,3));
     g.setAttribute("normal",new THREE.BufferAttribute(N,3));
     g.setAttribute("color",new THREE.BufferAttribute(C,3));
+    g.setAttribute("slab",new THREE.BufferAttribute(L,1));g.setAttribute("slabHue",new THREE.BufferAttribute(H,3));
     g.setIndex(index);
     if(coat){
       const K=new Float32Array(P.length),c=V(...coat.comb).normalize();
@@ -170,17 +188,21 @@ function createClaySet(THREE){
     m.userData.own=own;
     return m;
   }
-  function furMesh(base,material){
+  function furMesh(base,material,make){
     const g=new THREE.InstancedBufferGeometry();
-    for(const k of ["position","normal","color","fur","comb"])g.setAttribute(k,base.attributes[k]);
+    for(const k of ["position","normal","color","fur","comb","skinIndex","skinWeight"])if(base.attributes[k])g.setAttribute(k,base.attributes[k]);
     g.setIndex(base.index);g.instanceCount=16;
-    const m=new THREE.Mesh(g,material);m.raycast=()=>{};m.userData.fur=true;return m;
+    const m=make?make(g,material):new THREE.Mesh(g,material);m.raycast=()=>{};m.userData.fur=true;return m;
   }
   const lockMaterial=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.72});
   lockMaterial.onBeforeCompile=s=>{
     s.uniforms.wind=wind;
     s.vertexShader="attribute float tip;attribute vec3 root;uniform float wind;\n"+s.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
-      vec3 down=normalize(transpose(mat3(modelMatrix))*vec3(0.,-1.,0.)),hang=position-root,turnBy=cross(vec3(0.,-1.,0.),down);
+      mat3 turned=mat3(modelMatrix);
+      #ifdef USE_SKINNING
+      turned=turned*mat3(bindMatrixInverse)*mat3(skinWeight.x*boneMatX+skinWeight.y*boneMatY)*mat3(bindMatrix);
+      #endif
+      vec3 down=normalize(transpose(turned)*vec3(0.,-1.,0.)),hang=position-root,turnBy=cross(vec3(0.,-1.,0.),down);
       float cosBy=-down.y,sinBy=length(turnBy);
       if(sinBy>.02){vec3 k=turnBy/sinBy;transformed=root+mix(hang,hang*cosBy+cross(k,hang)*sinBy+k*dot(k,hang)*(1.-cosBy),smoothstep(0.,.35,tip));}
       transformed+=vec3(sin(wind*1.9+position.y*4.+position.z*3.),0.,cos(wind*1.6+position.y*5.))*tip*tip*.030;`);
@@ -218,27 +240,29 @@ function createClaySet(THREE){
   }
   const chance=(seed=>()=>((seed=seed*16807%2147483647)/2147483647))(4711),around=n=>(chance()-.5)*2*n;
 
-  /* ---------- 每種動物怎麼捏(面朝 +z,腳踩 y=0) ---------- */
+  /* ---------- 每種動物怎麼捏(面朝 +z,腳踩 y=0) ----------
+     沒寫 fur 的黏土塊就是光溜溜的手捏黏土;只有寫了 fur(毛長)的地方才會長出蓬蓬的毛。 */
   const both=f=>[f(1),f(-1)];
-  function equine({coat,mane,nose=coat,hoof=0x3d2c22,sock,blaze,patches=[],ear=1,size=1,saddle=false,plush=.085,upright=false}){
+  function equine({coat,mane,nose=coat,hoof=0x3d2c22,sock,blaze,patches=[],ear=1,size=1,saddle=false,upright=false}){
     const leg=(front)=>[
       {a:[0,.02,0],b:[0,-.62,front?.02:-.05],r:front?.25:.30,r2:.165,c:coat},
-      {a:[0,-.62,front?.02:-.05],b:[0,-1.16,0],r:.165,r2:.16,c:coat,fur:plush},{a:[0,-1.10,-.03],r:.165,c:coat,fur:.17,k:.05},
-      ...(sock?[{a:[0,-1.12,0],r:.30,c:sock,paint:true}]:[]),
-      {a:[0,-1.27,.04],r:.19,c:hoof,k:.04,sharp:90,fur:0}];
+      {a:[0,-.62,front?.02:-.05],b:[0,-1.16,0],r:.165,r2:.16,c:coat},{a:[0,-1.10,-.01],r:.185,c:coat,k:.08},
+      ...(sock?[{a:[0,-1.12,0],r:.30,c:sock,paint:true,raise:.02}]:[]),
+      {a:[0,-1.27,.04],r:.19,c:hoof,k:.04,sharp:320}];
     return {
       size,nod:1.30,tuck:-.52,
       body:[{a:[0,1.80,-.78],r:.66,c:coat},{a:[0,1.70,.02],r:.60,c:coat,k:.35},{a:[0,1.80,.74],r:.60,c:coat,k:.35},...patches,
-        ...(saddle?[{a:[0,1.72,-.02],r:.68,c:0x4f7f78,clip:[-.50,.44],above:1.62,k:.02,sharp:200,fur:.012}]:[])],
-      neck:{p:[0,2.02,.88],list:[{a:[0,-.10,-.10],b:[0,.62,.44],r:.54,r2:.33,w:.88,c:coat},]},
-      head:{p:[0,.78,.50],list:[{a:[0,.05,-.02],b:[0,-.22,.66],r:.355,r2:.245,c:coat},{a:[0,-.24,.70],r:.275,c:nose,k:.16,sharp:18,fur:0},
-        ...(blaze?[{a:[0,.34,.22],b:[0,.02,.98],r:.10,c:blaze,paint:true}]:[]),
+        ...(saddle?[{a:[0,1.72,-.02],r:.68,c:0x4f7f78,clip:[-.50,.44],above:1.62,k:.02,sharp:200}]:[])],
+      neck:{p:[0,2.02,.88],fused:.42,list:[{a:[0,-.10,-.10],b:[0,.62,.44],r:.54,r2:.33,w:.88,c:coat},
+        {a:[0,.02,-.60],b:[0,.86,.06],r:.10,r2:.12,w:.9,c:mane,k:.05,sharp:60,fur:upright?.26:.17}]},
+      head:{p:[0,.78,.50],list:[{a:[0,.05,-.02],b:[0,-.22,.66],r:.355,r2:.245,c:coat},{a:[0,-.24,.70],r:.275,c:nose,k:.12,sharp:200},{a:[0,.35,-.09],r:.15,w:1.1,c:mane,k:.05,sharp:160,fur:.24},
+        ...(blaze?[{a:[0,.34,.22],b:[0,.02,.98],r:.10,c:blaze,paint:true,raise:.018}]:[]),
         ...both(s=>({a:[s*.115,-.17,.95],r:.055,cut:true,k:.05})),
         ...both(s=>({a:[s*.18,.30,-.10],b:[s*.23,.30+.34*ear,-.13],r:.105,r2:.045,c:coat,k:.05}))]},
       mouth:[.20,-.36,.017],eyes:{x:.185,y:.25,z:.245,r:.150},lid:coat,
       legs:{x:.33,y:1.46,z:[.74,-.80],front:leg(true),back:leg(false)},
-      tail:{p:[0,2.10,-1.34],list:[{a:[0,.02,.06],b:[0,-.26,-.16],r:.10,r2:.07,c:mane}]},
-      saddle,fur:{body:plush,neck:plush*1.1,head:plush*.42,legs:plush*.8,tail:.05,density:50,lay:.80,clump:4.6,fluff:.50},
+      tail:{p:[0,2.10,-1.34],list:[{a:[0,.02,.06],b:[0,-.30,-.18],r:.11,r2:.12,c:mane,fur:.20}]},
+      saddle,fur:{density:46,lay:.62,clump:5.2,fluff:.62},
       locks:()=>{
         const m=[],f=[],t=[];
         // 鬃毛:沿著脖子上緣長出來,大部分往右邊垂;驢子的是短短直立的
@@ -247,48 +271,47 @@ function createClaySet(THREE){
           m.push(upright?{p:[around(.05),y,z+.02],d:[around(.35),.75,-.75+around(.3)],len:.26+chance()*.12,c:mane,w:.013}
             :{p:[around(.05),y,z+.03],d:[side*(.75+chance()*.5),.42,-.30+around(.35)],len:.62+chance()*.36,c:mane,w:.0135});
         }
-        for(let i=0;i<(upright?80:230);i++)f.push({p:[around(.09),.33+around(.03),-.08+around(.07)],d:[around(.6),.45,.75],len:(upright?.24:.42)+chance()*.18,c:mane,w:.012});
+        for(let i=0;i<(upright?90:200);i++)f.push({p:[around(.10),.46+around(.03),-.07+around(.08)],d:[around(1.),.75,.30+around(.5)],len:.20+chance()*.14,c:mane,w:.012});
         for(let i=0;i<(upright?300:900);i++){
           const k=chance(),low=upright;
           t.push({p:[around(.07),.03-.30*k,.02-.19*k+around(.05)],d:[around(.45),low?-.6:.10,-.9],len:(low?.50:1.05)+chance()*(low?.25:.42),c:mane,w:.014});
         }
-        return {neck:[m,upright?.10:1.05,.30],head:[f,upright?.2:.50,.2],tail:[t,.75,.22]};
+        return {neck:[m,upright?.10:1.05,.30],head:[f,.8,.4],tail:[t,.75,.22]};
       }
     };
   }
   const recipes={
     horse:()=>equine({coat:0x9a4f28,mane:0x3f2216,nose:0x7a3d22,blaze:0xf3e4cc,sock:0xf0e2cc,saddle:true,size:.94}),
     pinto:()=>equine({coat:0xf1e7d6,mane:0x2c2624,nose:0xd9b7a4,size:.86,patches:[
-      {a:[.45,2.0,-.6],r:.62,c:0x2f2826,paint:true},{a:[-.5,1.7,.25],r:.55,c:0x2f2826,paint:true},{a:[.4,1.6,.95],r:.42,c:0x2f2826,paint:true},{a:[-.4,2.0,-1.1],r:.42,c:0x2f2826,paint:true}]}),
+      {a:[.45,2.0,-.6],r:.62,c:0x2f2826,paint:true,raise:.03},{a:[-.5,1.7,.25],r:.55,c:0x2f2826,paint:true,raise:.03},{a:[.4,1.6,.95],r:.42,c:0x2f2826,paint:true,raise:.03},{a:[-.4,2.0,-1.1],r:.42,c:0x2f2826,paint:true,raise:.03}]}),
     grey:()=>equine({coat:0xb9bfc4,mane:0xf2efe8,nose:0x8c8d93,sock:0xe8e6e0,size:.88}),
-    donkey:()=>({...equine({coat:0x9b8877,mane:0x4a3a30,nose:0xefe3d0,ear:2.1,size:.76,plush:.135,upright:true}),lid:0x8a7868}),
+    donkey:()=>({...equine({coat:0x9b8877,mane:0x4a3a30,nose:0xefe3d0,ear:2.1,size:.76,upright:true}),lid:0x8a7868}),
     cow:()=>{
       const cream=0xf5ecdc,black=0x35302f,pink=0xe9a79b;
-      const leg=[{a:[0,0,0],b:[0,-.80,0],r:.25,r2:.17,c:cream},{a:[0,-.86,.03],r:.185,c:0x5b4638,k:.04,sharp:90,fur:0}];
+      const leg=[{a:[0,0,0],b:[0,-.80,0],r:.25,r2:.17,c:cream},{a:[0,-.86,.03],r:.185,c:0x5b4638,k:.04,sharp:320}];
       return {nod:1.15,tuck:-.10,size:.90,
-        body:[{a:[0,1.52,-.72],r:.72,c:cream,w:1.05},{a:[0,1.44,.05],r:.74,c:cream,k:.4,w:1.05},{a:[0,1.56,.72],r:.64,c:cream,k:.4},{a:[0,.86,-.55],r:.26,c:pink,k:.14,sharp:60,fur:0},
-          {a:[.55,1.85,-.65],r:.55,c:black,paint:true},{a:[-.6,1.55,.1],r:.52,c:black,paint:true},{a:[.55,1.25,.55],r:.40,c:black,paint:true},{a:[-.35,2.1,.85],r:.42,c:black,paint:true},{a:[-.5,1.7,-1.2],r:.34,c:black,paint:true}],
-        neck:{p:[0,1.72,1.0],list:[{a:[0,-.08,-.1],b:[0,.34,.42],r:.48,r2:.36,c:cream},{a:[.3,.3,-.05],r:.34,c:black,paint:true}]},
-        head:{p:[0,.44,.50],list:[{a:[0,.10,0],b:[0,-.12,.50],r:.37,r2:.29,c:cream},{a:[-.13,-.20,.62],b:[.13,-.20,.62],r:.25,c:pink,k:.10,sharp:60,fur:0},
-          {a:[.30,.16,.10],r:.27,c:black,paint:true},...both(s=>({a:[s*.15,-.12,.86],r:.05,cut:true,k:.04})),
+        body:[{a:[0,1.52,-.72],r:.72,c:cream,w:1.05},{a:[0,1.44,.05],r:.74,c:cream,k:.4,w:1.05},{a:[0,1.56,.72],r:.64,c:cream,k:.4},{a:[0,.86,-.55],r:.26,c:pink,k:.08,sharp:240},
+          {a:[.55,1.85,-.65],r:.55,c:black,paint:true,raise:.03},{a:[-.6,1.55,.1],r:.52,c:black,paint:true,raise:.03},{a:[.55,1.25,.55],r:.40,c:black,paint:true,raise:.03},{a:[-.35,2.1,.85],r:.42,c:black,paint:true,raise:.03},{a:[-.5,1.7,-1.2],r:.34,c:black,paint:true,raise:.03}],
+        neck:{p:[0,1.72,1.0],fused:.42,list:[{a:[0,-.08,-.1],b:[0,.34,.42],r:.48,r2:.36,c:cream},{a:[.3,.3,-.05],r:.34,c:black,paint:true,raise:.03}]},
+        head:{p:[0,.44,.50],list:[{a:[0,.10,0],b:[0,-.12,.50],r:.37,r2:.29,c:cream},{a:[-.13,-.20,.62],b:[.13,-.20,.62],r:.25,c:pink,k:.07,sharp:240},
+          {a:[.30,.16,.10],r:.27,c:black,paint:true,raise:.03},...both(s=>({a:[s*.15,-.12,.86],r:.05,cut:true,k:.04})),
           ...both(s=>({a:[s*.34,.22,-.08],b:[s*.66,.14,-.12],r:.10,r2:.13,c:s>0?black:cream,k:.05})),
-          ...both(s=>({a:[s*.20,.40,-.06],b:[s*.30,.62,-.02],r:.085,r2:.04,c:0xe2cfa6,k:.03,sharp:90,fur:0})),{a:[0,.46,-.02],r:.15,c:cream,k:.08}]},
+          ...both(s=>({a:[s*.20,.40,-.06],b:[s*.30,.62,-.02],r:.085,r2:.04,c:0xe2cfa6,k:.03,sharp:320})),{a:[0,.42,.02],r:.17,w:1.15,c:cream,k:.05,sharp:160,fur:.21}]},
         mouth:[.23,-.25,.017],eyes:{x:.175,y:.26,z:.28,r:.135},lid:cream,
         legs:{x:.38,y:1.05,z:[.72,-.78],front:leg,back:leg},
-        tail:{p:[0,1.95,-1.36],list:[{a:[0,0,0],b:[0,-.80,-.16],r:.07,r2:.05,c:cream}]},
-        fur:{body:.115,neck:.13,head:.045,legs:.085,tail:.03,density:48,lay:.70,clump:4.8,fluff:.55},
-        locks:()=>({head:[Array.from({length:420},()=>({p:[around(.13),.47+around(.04),.0+around(.12)],d:[around(.9),.5,.65],len:.26+chance()*.20,c:cream,w:.012})),.50,.5],
-          tail:[Array.from({length:420},()=>({p:[around(.03),-.70-chance()*.16,-.15+around(.03)],d:[around(.8),-.4,around(.8)],len:.30+chance()*.22,c:black,w:.012})),.6,.3]})};
+        tail:{p:[0,1.95,-1.36],list:[{a:[0,0,0],b:[0,-.80,-.16],r:.07,r2:.05,c:cream},{a:[0,-.86,-.17],r:.10,c:black,k:.04,sharp:320,fur:.19}]},
+        fur:{density:44,lay:.45,clump:5.5,fluff:.70},
+        locks:()=>({tail:[Array.from({length:420},()=>({p:[around(.03),-.70-chance()*.16,-.15+around(.03)],d:[around(.8),-.4,around(.8)],len:.30+chance()*.22,c:black,w:.012})),.6,.3]})};
     },
     sheep:()=>{
       const face=0xc9a184,wool=0xf3e7cf;
-      const leg=[{a:[0,0,0],b:[0,-.52,0],r:.105,r2:.10,c:face},{a:[0,-.58,.03],r:.125,c:0x5a463a,k:.04,sharp:90,fur:0},{a:[0,.02,0],r:.13,c:wool,fur:.10,k:.05}];
-      return {nod:.98,tuck:-.05,size:1.06,fur:{body:.23,neck:.10,head:.010,legs:.012,tail:.13,density:36,lay:.18,curl:1.5,clump:6.2,fluff:.78},
+      const leg=[{a:[0,0,0],b:[0,-.52,0],r:.105,r2:.10,c:face},{a:[0,-.58,.03],r:.125,c:0x5a463a,k:.04,sharp:320},{a:[0,.04,0],r:.15,c:wool,fur:.15,k:.05,sharp:160}];
+      return {nod:.98,tuck:-.05,size:1.06,fur:{body:.23,tail:.13,density:36,lay:.18,curl:1.5,clump:6.2,fluff:.78},
         body:[{a:[0,.98,-.34],r:.47,c:wool,w:1.06},{a:[0,.98,.30],r:.45,c:wool,k:.3,w:1.06}],
-        neck:{p:[0,1.18,.58],list:[{a:[0,-.08,-.12],b:[0,.12,.14],r:.24,r2:.19,c:face}]},
+        neck:{p:[0,1.18,.58],list:[{a:[0,-.08,-.12],b:[0,.12,.14],r:.27,r2:.20,c:wool,fur:.20}]},
         head:{p:[0,.20,.20],list:[{a:[0,.10,0],b:[0,-.13,.34],r:.255,r2:.205,c:face},
           ...both(s=>({a:[s*.075,-.10,.53],r:.030,cut:true,k:.03})),
-          ...both(s=>({a:[s*.21,.14,-.06],b:[s*.47,.02,-.08],r:.07,r2:.085,c:face,k:.05})),{a:[0,.30,-.10],r:.19,c:wool,w:1.15,fur:.19,k:.05,sharp:70}]},
+          ...both(s=>({a:[s*.21,.14,-.06],b:[s*.47,.02,-.08],r:.07,r2:.085,c:face,k:.05})),{a:[0,.30,-.10],r:.19,c:wool,w:1.15,fur:.19,k:.05,sharp:160}]},
         mouth:[.105,-.21,.012],eyes:{x:.115,y:.225,z:.155,r:.098},lid:face,
         legs:{x:.24,y:.70,z:[.36,-.40],front:leg,back:leg},
         tail:{p:[0,1.10,-.88],list:[{a:[0,0,0],b:[0,-.10,-.10],r:.12,r2:.10,c:wool}]}};
@@ -297,28 +320,28 @@ function createClaySet(THREE){
       const fur=hue(color).lerp(hue(0xf2dfc6),color===0xffffff?.35:.12).getHex(),inner=0xe9a9a0;
       const leg=front=>front?[{a:[0,0,0],b:[0,-.22,.05],r:.075,r2:.065,c:fur}]:[{a:[0,.04,-.02],r:.15,c:fur},{a:[0,-.18,-.02],b:[0,-.18,.16],r:.075,r2:.07,c:fur,k:.08}];
       return {nod:.42,tuck:0,size:1.12,
-        body:[{a:[0,.36,-.16],r:.29,c:fur},{a:[0,.38,.12],r:.215,c:fur,k:.2}],
-        neck:{p:[0,.52,.22],list:[{a:[0,-.05,-.03],b:[0,.05,.05],r:.16,r2:.15,c:fur}]},
-        head:{p:[0,.13,.09],list:[{a:[0,.04,0],b:[0,-.02,.15],r:.195,r2:.145,c:fur},...both(s=>({a:[s*.055,-.06,.22],r:.08,c:0xfff4e4,k:.05,sharp:50})),{a:[0,.0,.295],r:.035,c:inner,k:.02,sharp:200,fur:0},
-          ...both(s=>({a:[s*.085,.18,-.05],b:[s*.13,.56,-.09],r:.062,r2:.055,c:fur,k:.04,fur:.022})),...both(s=>({a:[s*.09,.26,.01],b:[s*.132,.53,-.03],r:.036,c:inner,paint:true}))]},
+        body:[{a:[0,.36,-.16],r:.29,c:fur},{a:[0,.38,.12],r:.215,c:fur,k:.2},{a:[0,.10,-.20],b:[0,.20,.24],r:.23,r2:.20,w:1.35,c:hue(fur).lerp(hue(0xfff4e4),.5).getHex(),paint:true,fur:.12}],    // 肚子到胸口是蓬蓬的毛
+        neck:{p:[0,.52,.22],list:[{a:[0,-.05,-.03],b:[0,.05,.05],r:.16,r2:.15,c:fur,fur:.14},{a:[0,-.10,.07],r:.12,c:fur,fur:.15}]},
+        head:{p:[0,.13,.09],list:[{a:[0,.04,0],b:[0,-.02,.15],r:.195,r2:.145,c:fur},...both(s=>({a:[s*.055,-.06,.22],r:.08,c:0xfff4e4,k:.05,sharp:50})),{a:[0,.0,.295],r:.035,c:inner,k:.02,sharp:200},
+          ...both(s=>({a:[s*.085,.18,-.05],b:[s*.13,.56,-.09],r:.062,r2:.055,c:fur,k:.04})),...both(s=>({a:[s*.09,.26,.01],b:[s*.132,.53,-.03],r:.036,c:inner,paint:true,raise:.006}))]},
         eyes:{x:.10,y:.115,z:.115,r:.072},lid:fur,
         legs:{x:.13,y:.26,z:[.20,-.20],front:leg(true),back:leg(false)},
         tail:{p:[0,.36,-.45],list:[{a:[0,0,0],r:.085,c:0xfffaf0}]},
-        fur:{body:.115,neck:.11,head:.060,legs:.05,tail:.13,density:74,lay:.42,clump:9,fluff:.60}};
+        fur:{tail:.15,density:70,lay:.42,clump:9,fluff:.60}};
     },
     collie:()=>{
       const black=0x37322f,white=0xf6eee0,tan=0xb9723f;
-      const leg=[{a:[0,0,0],b:[0,-.52,0],r:.125,r2:.085,c:black},{a:[0,-.50,.0],r:.16,c:white,paint:true},{a:[0,-.565,.05],r:.095,c:white,k:.05,fur:.020},{a:[0,-.22,-.09],r:.08,c:black,fur:.13,k:.05}];
+      const leg=front=>[{a:[0,0,0],b:[0,-.52,0],r:.125,r2:.085,c:black},{a:[0,-.50,.0],r:.16,c:white,paint:true,raise:.012},{a:[0,-.565,.05],r:.095,c:white,k:.05},...(front?[]:[{a:[0,-.10,-.08],r:.10,c:black,fur:.15,k:.05,sharp:50}])];
       return {nod:1,tuck:.1,size:1.08,
-        body:[{a:[0,.84,-.42],r:.29,c:black,fur:.17},{a:[0,.86,.02],r:.28,c:black,k:.25},{a:[0,.90,.36],r:.31,c:black,k:.25},{a:[0,.78,.52],r:.19,c:white,k:.12,fur:.20,sharp:30},{a:[0,.80,.62],r:.34,c:white,paint:true}],
+        body:[{a:[0,.84,-.42],r:.29,c:black},{a:[0,.86,.02],r:.28,c:black,k:.25},{a:[0,.90,.36],r:.31,c:black,k:.25},{a:[0,.78,.52],r:.19,c:white,k:.12,fur:.21,sharp:40},{a:[0,.80,.62],r:.34,c:white,paint:true}],
         neck:{p:[0,1.06,.50],list:[{a:[0,-.10,-.08],b:[0,.20,.10],r:.27,r2:.20,c:white},{a:[0,.12,-.14],r:.21,c:black,paint:true}]},
-        head:{p:[0,.30,.14],list:[{a:[0,.06,0],r:.255,c:black},{a:[0,-.02,.12],b:[0,-.05,.42],r:.17,r2:.115,c:white,k:.10,sharp:40,fur:.016},{a:[0,.22,.18],b:[0,.05,.32],r:.075,c:white,paint:true},
-          ...both(s=>({a:[s*.17,.0,.20],r:.085,c:tan,paint:true})),{a:[0,.02,.55],r:.07,c:0x24201f,k:.02,sharp:200,fur:0},
+        head:{p:[0,.30,.14],list:[{a:[0,.06,0],r:.255,c:black},{a:[0,-.02,.12],b:[0,-.05,.42],r:.17,r2:.115,c:white,k:.10,sharp:40},{a:[0,.22,.18],b:[0,.05,.32],r:.075,c:white,paint:true,raise:.012},
+          ...both(s=>({a:[s*.17,.0,.20],r:.085,c:tan,paint:true,raise:.012})),{a:[0,.02,.55],r:.07,c:0x24201f,k:.02,sharp:200},
           ...both(s=>({a:[s*.17,.24,-.04],b:[s*.25,.42,-.04],r:.095,r2:.05,c:black,k:.05})),...both(s=>({a:[s*.25,.43,-.03],b:[s*.29,.36,.08],r:.05,r2:.03,c:black,k:.04}))]},
         mouth:[.075,-.10,.010],eyes:{x:.108,y:.155,z:.165,r:.088},lid:black,
-        legs:{x:.17,y:.64,z:[.36,-.48],front:leg,back:leg},
+        legs:{x:.17,y:.64,z:[.36,-.48],front:leg(true),back:leg(false)},
         tail:{p:[0,.96,-.68],list:[{a:[0,0,0],b:[0,.10,-.30],r:.08,r2:.13,c:black},{a:[0,.10,-.30],b:[0,.34,-.46],r:.13,r2:.06,c:white}]},
-        fur:{body:.115,neck:.19,head:.045,legs:.035,tail:.20,density:66,lay:.80,clump:5.5,fluff:.62}};
+        fur:{neck:.19,tail:.20,density:66,lay:.80,clump:5.5,fluff:.62}};
     }
   };
 
@@ -334,31 +357,52 @@ function createClaySet(THREE){
   }
   const parts=new Map();
   function part(key,list,res){if(!parts.has(key))parts.set(key,sculpt(list,res));return parts.get(key);}
-  const skin=clayMaterial({vertexColors:true},.8);
+  const skins=[2.2,3,5].map((grip,i)=>clayMaterial({vertexColors:true,roughness:.62},[1.35,1.3,.85][i],grip)),skin=skins[1];     // 大動物、中型、小動物:指頭一樣大,所以越小的動物指痕越明顯
   const lips=new THREE.MeshStandardMaterial({color:0x4a2720,roughness:.6});
   const tick=()=>Math.floor(performance.now()/83);    // 一秒 12 張,定格動畫的節奏
+
+  // 脖子和身體捏成同一塊:p 是脖子的關節、to 是頭的位置;越靠近頭的地方越跟著脖子彎,看不到接縫
+  function bendable(g,p,to){
+    const at=g.attributes.root||g.attributes.position,l=Math.hypot(...to),n=at.count,I=new Uint16Array(n*4),W=new Float32Array(n*4);
+    for(let i=0;i<n;i++){
+      const t=((at.getX(i)-p[0])*to[0]+(at.getY(i)-p[1])*to[1]+(at.getZ(i)-p[2])*to[2])/l/l,w=THREE.MathUtils.smoothstep(t,-.05,.80);
+      I[i*4+1]=1;W[i*4]=1-w;W[i*4+1]=w;
+    }
+    g.setAttribute("skinIndex",new THREE.BufferAttribute(I,4));g.setAttribute("skinWeight",new THREE.BufferAttribute(W,4));return g;
+  }
+  const shift=(list,[x,y,z])=>list.map(q=>({...q,a:[q.a[0]+x,q.a[1]+y,q.a[2]+z],...(q.b&&{b:[q.b[0]+x,q.b[1]+y,q.b[2]+z]})}));
 
   // 換掉一隻動物的外形:走路、吃草、眨眼仍由原本的程式決定,這裡只負責把姿勢擺到黏土偶上
   function puppet(a,kind,color){
     const r=recipes[kind](color),id=kind+(color||""),g=a.g,rig=new THREE.Group();
     g.clear();g.add(rig);rig.scale.setScalar(r.size);
-    const coat=furMaterial(r.fur),hair=[],locks=[],combs={body:[0,-.45,-1],neck:[0,-1,-.45],head:[0,.25,-1],front:[0,-1,-.15],back:[0,-1,-.25],tail:[0,-.8,-.6]};
-    const bare=both(s=>[s*r.eyes.x,r.eyes.y,r.eyes.z,r.eyes.r]);
-    const add=(name,list,res,parent)=>{
-      const m=new THREE.Mesh(part(id+name,list,res),skin);parent.add(m);
-      const spec={length:r.fur[name==="front"||name==="back"?"legs":name],comb:combs[name],bare:name==="head"?bare:null},key=id+name+"fur";
-      if(!parts.has(key))parts.set(key,sculpt(list,Math.round(res*.86),spec));
-      const f=furMesh(parts.get(key),coat);parent.add(f);hair.push(f);return m;
+    const flesh=skins[r.legs.y>.9?0:kind==="rabbit"?2:1],coat=furMaterial(r.fur),hair=[],locks=[],combs={body:[0,-.45,-1],neck:[0,-1,-.45],head:[0,.25,-1],front:[0,-1,-.15],back:[0,-1,-.25],tail:[0,-.8,-.6]};
+    const skull=r.head.list[0],bare=both(s=>[s*r.eyes.x,r.eyes.y,r.eyes.z,r.eyes.r]);
+    const fused=r.neck.fused,core=fused?new THREE.Bone():new THREE.Group(),neck=fused?new THREE.Bone():new THREE.Group(),bent=[];
+    const soft=(geometry,material)=>{const m=new THREE.SkinnedMesh(geometry,material);geometry.computeBoundingSphere();m.boundingSphere=geometry.boundingSphere.clone();m.boundingSphere.radius+=1;bent.push(m);return m;};
+    const add=(name,list,res,parent,bends=false)=>{
+      const geometry=part(id+name,list,res);if(bends&&!geometry.attributes.skinIndex)bendable(geometry,r.neck.p,r.head.p);
+      const m=bends?soft(geometry,flesh):new THREE.Mesh(geometry,flesh);parent.add(m);
+      const length=r.fur[name]||0;if(!length&&!list.some(p=>p.fur))return m;      // 整塊都是黏土,不用畫毛
+      const spec={length,comb:combs[name],bare:name==="head"?bare:name==="neck"&&!r.locks?[[r.head.p[0],r.head.p[1]+skull.a[1],r.head.p[2]+skull.a[2],skull.r]]:null},key=id+name+"fur";
+      if(!parts.has(key))parts.set(key,sculpt(list,Math.round(res*(name==="body"?.62:.75)),spec));
+      if(bends)bendable(parts.get(key),r.neck.p,r.head.p);
+      const f=furMesh(parts.get(key),coat,bends&&soft);parent.add(f);hair.push(f);return m;
     };
-    const core=new THREE.Group();rig.add(core);
-    add("body",r.body,34,core);
-    const neck=new THREE.Group(),head=new THREE.Group(),tail=new THREE.Group();
+    rig.add(core);
+    const joined=fused&&shift(r.neck.list,r.neck.p),torso=fused?[...r.body,...joined.filter(p=>!p.fur).map(p=>p.paint?p:{...p,k:fused})]:r.body;
+    add("body",torso,54,core,!!fused);
+    const head=new THREE.Group(),tail=new THREE.Group();
     neck.position.set(...r.neck.p);head.position.set(...r.head.p);tail.position.set(...r.tail.p);
     core.add(neck,tail);neck.add(head);
-    add("neck",r.neck.list,28,neck);add("head",r.head.list,42,head);add("tail",r.tail.list,20,tail);
+    if(!fused)add("neck",r.neck.list,30,neck);else if(joined.some(p=>p.fur))add("neck",joined.filter(p=>p.fur),30,core,true);
+    add("head",r.head.list,52,head);add("tail",r.tail.list,20,tail);
     if(r.locks){
-      if(!parts.has(id+"locks")){const L=r.locks(),out={};for(const k in L)out[k]=hairLocks(L[k][0],k==="tail"?null:r[k].list,L[k][1],L[k][2]);parts.set(id+"locks",out);}
-      const L=parts.get(id+"locks");for(const k in L){const m=new THREE.Mesh(L[k],lockMaterial);m.raycast=()=>{};m.userData.lock=true;locks.push(m);({neck,head,tail})[k].add(m);}
+      if(!parts.has(id+"locks")){const L=r.locks(),out={};for(const k in L){
+        const mane=fused&&k==="neck";if(mane)for(const q of L[k][0])q.p=q.p.map((v,i)=>v+r.neck.p[i]);
+        out[k]=hairLocks(L[k][0],k==="tail"?null:mane?torso:r[k].list,L[k][1],L[k][2]);if(mane)bendable(out[k],r.neck.p,r.head.p);
+      }parts.set(id+"locks",out);}
+      const L=parts.get(id+"locks");for(const k in L){const mane=fused&&k==="neck",m=mane?soft(L[k],lockMaterial):new THREE.Mesh(L[k],lockMaterial);m.raycast=()=>{};m.userData.lock=true;locks.push(m);(mane?core:{neck,head,tail}[k]).add(m);}
     }
     const eyes=both(s=>{const e=eyeball(r.eyes.r,r.lid);e.position.set(s*r.eyes.x,r.eyes.y,r.eyes.z);e.rotation.set(-.08,s*.20,0);head.add(e);return e;});
     if(r.mouth){                                          // 一條貼著臉的微笑
@@ -368,7 +412,7 @@ function createClaySet(THREE){
     }
     const legs=[0,1,2,3].map(i=>{
       const front=i<2,l=new THREE.Group();l.position.set((i%2?1:-1)*r.legs.x,r.legs.y,r.legs.z[front?0:1]);
-      add(front?"front":"back",front?r.legs.front:r.legs.back,26,l);core.add(l);l.userData.y=r.legs.y;return l;
+      add(front?"front":"back",front?r.legs.front:r.legs.back,30,l);core.add(l);l.userData.y=r.legs.y;return l;
     });
     if(r.saddle){
       const leather=clayMaterial({color:0x6b3b22,roughness:.42},.6),strap=clayMaterial({color:0x4a2a1b,roughness:.4},.3),brass=new THREE.MeshStandardMaterial({color:0xd9a441,metalness:.7,roughness:.3});
@@ -386,6 +430,7 @@ function createClaySet(THREE){
     for(const f of [...hair,...locks])f.castShadow=false;for(const f of hair)f.receiveShadow=false;
     // 立體的身體有前後長度:量出鼻尖到屁股,整隻往後移到正中間,避障的半徑也照真正的身長
     rig.updateMatrixWorld(true);
+    if(bent.length){const skeleton=new THREE.Skeleton([core,neck]);for(const m of bent)m.bind(skeleton);}
     const span=new THREE.Box3(),inverse=g.matrixWorld.clone().invert(),piece=new THREE.Box3();
     rig.traverse(o=>{if(!o.isMesh||o.userData.fur||tail===o.parent||!o.geometry.attributes.position)return;o.geometry.computeBoundingBox();piece.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).applyMatrix4(inverse);span.union(piece);});
     const middle=(span.min.z+span.max.z)/2;rig.position.z=-middle;a.reach=(span.max.z-span.min.z)/2;
@@ -418,12 +463,12 @@ function createClaySet(THREE){
   // 雞:胖胖的水滴身體,啄地時整隻往前傾
   function hen(color){
     const g=new THREE.Group(),tip=new THREE.Group(),c=hue(color).lerp(hue(0xf3e2c4),.18).getHex();tip.position.y=.30;g.add(tip);
-    const plume=[{a:[0,.05,-.02],r:.225,c},{a:[0,.14,-.26],b:[0,.30,-.36],r:.10,r2:.05,c},{a:[0,.18,.12],b:[0,.38,.17],r:.13,r2:.115,c,k:.12},
+    const plume=[{a:[0,.05,-.02],r:.225,c},{a:[0,.14,-.26],b:[0,.30,-.36],r:.10,r2:.05,c,fur:.10},{a:[0,.18,.12],b:[0,.38,.17],r:.13,r2:.115,c,k:.12},
       {a:[0,.36,.27],b:[0,.34,.36],r:.045,r2:.015,c:0xe59a35,k:.01,sharp:200},{a:[0,.49,.20],r:.05,c:0xd0432f,k:.02,sharp:200},{a:[0,.51,.12],r:.045,c:0xd0432f,k:.02,sharp:200},{a:[0,.26,.30],r:.04,c:0xd0432f,k:.02,sharp:200},
-      ...both(s=>({a:[s*.20,.08,.02],b:[s*.19,.06,-.16],r:.09,r2:.05,c,k:.04}))].map(p=>p.sharp?{...p,fur:0}:p);
-    tip.add(new THREE.Mesh(part("hen"+color,plume,34),skin));
+      ...both(s=>({a:[s*.20,.08,.02],b:[s*.19,.06,-.16],r:.09,r2:.05,c,k:.04}))];
+    tip.add(new THREE.Mesh(part("hen"+color,plume,48),skins[2]));
     const coat=furMaterial({density:44,lay:.95,clump:9,fluff:.55});coat.userData.own.layers.value=9;coat.userData.own.detail.value=.8;
-    if(!parts.has("henfur"+color))parts.set("henfur"+color,sculpt(plume,24,{length:.075,comb:[0,-.35,-1],bare:both(s=>[s*.075,.41,.245,.055])}));
+    if(!parts.has("henfur"+color))parts.set("henfur"+color,sculpt(plume,24,{length:0,comb:[0,.6,-1]}));
     const down=furMesh(parts.get("henfur"+color),coat);down.geometry.instanceCount=9;tip.add(down);
     for(const e of both(s=>{const e=eyeball(.05,null);e.position.set(s*.075,.41,.245);e.rotation.y=s*.35;return e;}))tip.add(e);
     const foot=new THREE.MeshStandardMaterial({color:0xe59a35,roughness:.6});
