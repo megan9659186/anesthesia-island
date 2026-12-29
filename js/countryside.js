@@ -1,12 +1,20 @@
 // 各島共用一張地表貼圖，依橋頭和科別的實際位置繪路，避免額外的碰撞物。
-function paintCountryside(THREE,scene,islands,bridges,districts,trees,top,bright,texture){
+function paintCountryside(THREE,scene,islands,bridges,districts,trees,top,bright,texture,paper=null){
   for(const island of islands){
-    const radius=island.R-2.25, size=radius>20?1024:768;
+    const radius=island.R-2.25, cut=paper&&island.i===paper.farm, size=cut?2048:radius>20?1024:768;
     let seed=37+island.i;
     const rand=()=>((seed=seed*16807%2147483647)/2147483647);
     const map=texture(size,size,(c,w,h)=>{
       const scale=w/(radius*2);
       c.translate(w/2,h/2);c.scale(scale,scale);
+      if(cut){
+        const lanes=bridges.flatMap(b=>{
+          const p=b.i===island.i?b.a:b.j===island.i?b.b:null;
+          return p?[{angle:Math.atan2(p.z-island.c.z,p.x-island.c.x),start:4,end:radius+.1,width:2.8}]:[];
+        });
+        paper.lawn(c,radius,scale,lanes);
+        return;
+      }
       c.fillStyle=(bright?['#99ca45','#8cc440','#a6d54a','#91c950','#9ad348','#7ac35b','#95c945','#99d34b','#91c035']:
         ['#c4ce96','#b5c890','#c1ce94','#b6caaa','#b4c596','#abc49b','#baca91','#b7cc94','#b5bf79'])[island.i];
       c.fillRect(-radius,-radius,2*radius,2*radius);
@@ -92,7 +100,7 @@ function paintCountryside(THREE,scene,islands,bridges,districts,trees,top,bright
       ellipse(x,y,10,11,'#a13412');ellipse(x,y-3,8,8,'#fa5226');ellipse(x-3,y-6,3,3,'#fff1a8');
     }
   });
-  const mat=new THREE.SpriteMaterial({map:bright?leaves:oak,alphaTest:.39,transparent:true});
+  const mat=new THREE.SpriteMaterial({map:paper?texture(512,512,paper.tree):bright?leaves:oak,alphaTest:.39,transparent:true});
   for(const [i,g] of trees.entries()){
     g.clear();
     const tree=new THREE.Sprite(mat);tree.center.set(.5,.035);

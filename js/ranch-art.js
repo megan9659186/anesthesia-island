@@ -1,5 +1,5 @@
 /* 把全身水彩插畫貼到可彎曲的平面網格。座標從圖稿左上角起算。 */
-function createPaintedRanchArt(THREE,subject){
+function createPaintedRanchArt(THREE,subject,flat=false){
   const images=new Map();
   const cameraQ=new THREE.Quaternion();
   const forwardQ=new THREE.Quaternion();
@@ -70,11 +70,23 @@ function createPaintedRanchArt(THREE,subject){
     material.onBeforeCompile=shader=>{
       shader.fragmentShader=shader.fragmentShader.replace("#include <map_fragment>",`
         vec4 fine=texture2D(map,vMapUv);
+        ${flat?`
+        // 剪紙:四個方向各取一小塊,用顏色最整齊的那塊,毛流會併成一片片俐落的色紙
+        vec3 clean=fine.rgb;float calm=1e9;
+        for(int qx=-1;qx<=1;qx+=2)for(int qy=-1;qy<=1;qy+=2){
+          vec3 sum=vec3(0.),sq=vec3(0.);float n=.0001;
+          for(int x=0;x<4;x++)for(int y=0;y<4;y++){
+            vec4 t=textureLod(map,vMapUv+vec2(float(x*qx),float(y*qy))*.0046,1.);
+            sum+=t.rgb*t.a;sq+=t.rgb*t.rgb*t.a;n+=t.a;
+          }
+          sum/=n;float v=dot(abs(sq/n-sum*sum),vec3(1.))/(.02+dot(sum,vec3(.33)));
+          if(n>3.&&v<calm){calm=v;clean=sum;}
+        }`:`
         vec3 clean=texture2D(map,vMapUv,1.8).rgb;
-        clean=mix(fine.rgb,clean,.83);
+        clean=mix(fine.rgb,clean,.83);`}
         float tone=dot(clean,vec3(.28,.54,.18));
-        float ramp=sqrt(max(.001,tone))*8.;
-        float band=(floor(ramp)+smoothstep(.30,.74,fract(ramp)))/8.;
+        float ramp=sqrt(max(.001,tone))*${flat?"5.":"8."};
+        float band=(floor(ramp)+smoothstep(${flat?".42,.58":".30,.74"},fract(ramp)))/${flat?"5.":"8."};
         clean*=mix(1.,band*band/max(.025,tone),.63);
         diffuseColor*=vec4(clean,fine.a);
       `);

@@ -1,6 +1,6 @@
-/* 牧場以水彩網格繪製大動物，Canvas 負責騎士和小動物圖層。 */
-function createRanchAnimalBuilders(THREE,inkWorld) {
-  const paintedArt=createPaintedRanchArt(THREE,inkWorld.subject);
+/* 牧場以水彩網格繪製大動物，Canvas 負責小動物圖層。騎馬的小麻是 island.js 裡原本的 3D 小麻,不另外畫。 */
+function createRanchAnimalBuilders(THREE,inkWorld,flat=false) {
+  const paintedArt=createPaintedRanchArt(THREE,inkWorld.subject,flat);
   const ink="#35231a", thin="#754c34";
   const outline=3.1;
   const path=(c,d,fill,stroke=ink,width=outline)=>{
@@ -20,15 +20,6 @@ function createRanchAnimalBuilders(THREE,inkWorld) {
     oval(c,x,y,small?5:6.6,small?5.9:7.7,"#f5dfba",ink);
     oval(c,x-1.2,y+1,small?3.2:4.5,small?4:5.2,"#2d201a",null);
     oval(c,x+.5,y-1.9,1.48,1.60,"#fff4d5",null);
-  }
-
-  function rider(c){
-    path(c,"M163 102 q-11 -14 -5 -28 l22 -5 q7 13 4 26 l-5 18 q-2 5 -9 2Z","#3b7773",ink,2.2);
-    path(c,"M168 101 Q176 103 175 112 l-5 17 q-3 6-12 3 l-5-4 l9-4Z","#304952",ink,2.4);
-    path(c,"M171 84 Q163 80 156 87 L145 96 Q139 96 137 91 Q148 81 155 75 Q163 72 171 76Z","#5d9a86",ink,2.1);
-    oval(c,165,62,13,15,"#e6b38e");
-    path(c,"M151 63 Q146 51 155 44 Q164 36 174 43 Q183 48 179 62 Q167 57 152 63Z","#619685");
-    sketch(c,"M157 65 h2 m0 6 q3 2 6 0",ink,1.5);
   }
 
   const specs={
@@ -53,27 +44,13 @@ function createRanchAnimalBuilders(THREE,inkWorld) {
     const tl=new THREE.Group();
     const eyelid=new THREE.Group();
     const legs=Array.from({length:4},()=>new THREE.Group());
-    let riderLayer=null;
-    if(kind==="horse"){
-      const canvas=document.createElement("canvas");
-      canvas.width=384; canvas.height=288;
-      const map=new THREE.CanvasTexture(canvas);
-      map.colorSpace=THREE.SRGBColorSpace;
-      map.generateMipmaps=false;
-      map.minFilter=THREE.LinearFilter;
-      riderLayer=new THREE.Sprite(new THREE.SpriteMaterial({map,transparent:true,alphaTest:.45,toneMapped:false}));
-      riderLayer.center.set(.50,.038);
-      riderLayer.visible=false;
-      g.add(riderLayer);
-      inkWorld.protect(riderLayer);
-    }
     const mark=new THREE.Mesh(new THREE.CircleGeometry(1,26),
       new THREE.MeshBasicMaterial({color:0x403522,transparent:true,opacity:.17,depthWrite:false}));
     mark.rotation.x=-Math.PI/2; mark.position.y=.039; mark.scale.set(h*.235,h*.37,1);
     mark.raycast=()=>{};
     g.add(mark);
     const illustration=paintedArt(kind,g,h,color);
-    let last="",side=1;
+    let side=1,art=null;
     const a={g,hd,jaw,tl,legs,h,graze,drop,look:[eyelid],hop:kind==="rabbit",
       ...(kind==="horse"&&{saddle:{y:2.67,z:.025}})};
     // 每個週期先支撐，再抬腳回擺。前後足錯開四分之一圈，快跑才換對角步。
@@ -112,23 +89,19 @@ function createRanchAnimalBuilders(THREE,inkWorld) {
       const pose={bob:q(a.bob/h,.002),lift:legs.map(l=>q(l.userData.lift||0,.04)),
         legs:legs.map(l=>q(l.rotation.x,.012)),tail:q(tl.rotation.z,.07),
         head:q(hd.rotation.x*.86,.055),chew:q(jaw.rotation.x*32,.95),open:q(eyelid.scale.y,.22)};
-      const art=illustration.render(camera,pose,side,flatten);
-      if(!riderLayer)return;
-      riderLayer.visible=art.ready&&!!a.ride;
-      if(!riderLayer.visible)return;
-      riderLayer.scale.set(art.width,art.height,1);
-      g.getWorldQuaternion(facing).invert();
-      riderLayer.position.copy(cameraDirection).multiplyScalar(.035).addScaledVector(depth.set(0,1,0).applyQuaternion(camera.quaternion),a.bob).applyQuaternion(facing);
-      if(side===last)return;
-      last=side;
-      const map=riderLayer.material.map;
-      const c=map.image.getContext("2d");
-      c.setTransform(side*1.2,0,0,1.2,side>0?0:384,0);
-      c.clearRect(0,0,320,240);
-      c.lineJoin="round"; c.lineCap="round";
-      c.translate((art.seat[0]-.54)*320,(art.seat[1]-.422)*240);
-      rider(c);
-      map.needsUpdate=true;
+      art=illustration.render(camera,pose,side,flatten);
+    };
+    // 馬鞍在畫面上的位置與方向:馬是永遠面向鏡頭的插畫,3D 小麻要跟著插畫坐,才會剛好在馬鞍上。
+    // position 是馬鞍的世界座標;quaternion 讓小麻朝馬頭的方向,並依真正的前進方向稍微轉向或背向鏡頭。
+    a.saddlePose=(camera,position,quaternion)=>{
+      if(!art?.ready)return false;
+      position.set((art.seat[0]-.5)*side*art.width,(1-art.seat[1]-.038)*art.height+a.bob,0)
+        .applyQuaternion(camera.quaternion).add(g.position);
+      camera.getWorldDirection(cameraDirection).negate();
+      const toward=Math.sin(g.rotation.y)*cameraDirection.x+Math.cos(g.rotation.y)*cameraDirection.z;
+      facing.setFromAxisAngle(depth.set(0,1,0),-side*(Math.PI/2-.2-.4*toward));
+      quaternion.copy(camera.quaternion).multiply(facing);
+      return true;
     };
     return a;
   }

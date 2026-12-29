@@ -1,0 +1,538 @@
+/* 定格黏土偶風格試做(網址加 ?style=stopmotion&island=8 才會用到,平常的畫風完全不受影響)。
+   把農場島當成一座小小的攝影棚:動物用「黏土塊融合」捏成真的 3D,羊毛是一層層的短毛,
+   圍牆是一塊塊石頭,樹是一簇簇小葉子。動物、石牆、樹都是原創造型。 */
+function createClaySet(THREE){
+  const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+  const noise=`
+    float cHash(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
+    float cNoise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+      return mix(mix(mix(cHash(i),cHash(i+vec3(1,0,0)),f.x),mix(cHash(i+vec3(0,1,0)),cHash(i+vec3(1,1,0)),f.x),f.y),
+        mix(mix(cHash(i+vec3(0,0,1)),cHash(i+vec3(1,0,1)),f.x),mix(cHash(i+vec3(0,1,1)),cHash(i+vec3(1,1,1)),f.x),f.y),f.z);}
+    // 手捏的凹凸:大起伏、細顆粒,加上隨機按下的指紋
+    float cPress(vec3 p){
+      vec3 cell=floor(p*2.2),mid=(cell+.5+.5*(vec3(cHash(cell),cHash(cell+7.),cHash(cell+13.))-.5))/2.2,r=p-mid;
+      float ring=length(r*vec3(1.,1.4,1.))+.02*cNoise(p*6.);
+      return sin(ring*150.)*(1.-smoothstep(.09,.19,ring))*step(.52,cHash(cell+3.));
+    }
+    vec3 cBump(vec3 pos,vec3 n,float h){
+      vec3 a=dFdx(pos),b=dFdy(pos),u=cross(b,n),v=cross(n,a);float det=dot(a,u);
+      vec3 g=sign(det)*(dFdx(h)*u+dFdy(h)*v);return normalize(abs(det)*n-g);
+    }`;
+  const boil={value:0};     // 定格動畫每拍幾張,黏土表面就會微微變動
+  function clayMaterial(options={},depth=1){
+    const m=new THREE.MeshStandardMaterial({roughness:.58,...options});
+    m.onBeforeCompile=s=>{
+      s.uniforms.boil=boil;
+      s.vertexShader="varying vec3 vClay;\n"+s.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvClay=position;");
+      s.fragmentShader=`varying vec3 vClay;uniform float boil;${noise}\n`+s.fragmentShader
+        .replace("#include <normal_fragment_maps>",`#include <normal_fragment_maps>
+          float claySize=length(fwidth(vClay)),clayFine=1.-smoothstep(.006,.03,claySize);
+          vec3 clayAt=vClay+boil*.013;
+          normal=cBump(-vViewPosition,normal,${depth.toFixed(2)}*(.026*cNoise(clayAt*3.0)+.006*cNoise(clayAt*13.)*clayFine+.0008*cPress(vClay+boil*.02)*clayFine));`)
+        .replace("#include <color_fragment>","#include <color_fragment>\ndiffuseColor.rgb*=.93+.14*cNoise(vClay*2.6+4.);");
+    };
+    m.customProgramCacheKey=()=>"clay"+depth;
+    return m;
+  }
+
+  /* ---------- 黏土塊融合:每一塊是兩端粗細可以不同的圓柱(a、b、ra、rb),k 是融合的圓滑程度 ----------
+     w 讓左右變寬或變窄;paint 只上色;cut 是壓一個凹洞;clip 只留 z 在兩個數字之間的部分。 */
+  const hue=c=>new THREE.Color(c);
+  function prepare(list){
+    return list.map(p=>{
+      const a=p.a,b=p.b||p.a,ra=p.r,rb=p.r2??p.r,ab=[b[0]-a[0],b[1]-a[1],b[2]-a[2]];
+      return {...p,a,ab,len:ab[0]*ab[0]+ab[1]*ab[1]+ab[2]*ab[2]||1e-6,ra,rb,w:p.w||1,k:p.k??.12,hue:hue(p.c??0xffffff)};
+    });
+  }
+  function reach(p,x,y,z){
+    const px=(x-p.a[0])/p.w,py=y-p.a[1],pz=z-p.a[2],ax=p.ab[0]/p.w;
+    const t=Math.max(0,Math.min(1,(px*ax+py*p.ab[1]+pz*p.ab[2])/(ax*ax+p.ab[1]*p.ab[1]+p.ab[2]*p.ab[2]||1e-6)));
+    const dx=px-ax*t,dy=py-p.ab[1]*t,dz=pz-p.ab[2]*t;
+    let d=(Math.sqrt(dx*dx+dy*dy+dz*dz)-(p.ra+(p.rb-p.ra)*t))*Math.min(1,p.w);
+    if(p.clip)d=Math.max(d,p.clip[0]-z,z-p.clip[1]);
+    if(p.above!==undefined)d=Math.max(d,p.above-y);
+    return d;
+  }
+  function shape(list){
+    const all=prepare(list),solid=all.filter(p=>!p.paint&&!p.cut),cuts=all.filter(p=>p.cut),paints=all.filter(p=>p.paint);
+    const field=(x,y,z)=>{
+      let d=1e3;
+      for(const p of solid){const e=reach(p,x,y,z),h=Math.max(0,1-Math.abs(d-e)/p.k);d=Math.min(d,e)-h*h*p.k*.25;}
+      for(const p of cuts){const e=-reach(p,x,y,z),h=Math.max(0,1-Math.abs(d-e)/p.k);d=Math.max(d,e)+h*h*p.k*.25;}
+      return d;
+    };
+    return {solid,cuts,paints,field};
+  }
+  // coat:{length 毛長, comb 毛順的方向, bare 不長毛的圓球[[x,y,z,r]]};每一塊可以用 fur 指定自己的毛長
+  function sculpt(list,res=44,coat=null){
+    const {solid,cuts,paints,field}=shape(list);
+    const lo=[1e3,1e3,1e3],hi=[-1e3,-1e3,-1e3];
+    for(const p of solid)for(let i=0;i<3;i++)for(const [t,r] of [[0,p.ra],[1,p.rb]]){
+      const v=p.a[i]+p.ab[i]*t,q=r*(i?1:p.w)+.06;lo[i]=Math.min(lo[i],v-q);hi[i]=Math.max(hi[i],v+q);
+    }
+    const cell=Math.max(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2])/res;
+    const n=[0,1,2].map(i=>Math.ceil((hi[i]-lo[i])/cell)+3),[nx,ny,nz]=n,at=(x,y,z)=>x+nx*(y+ny*z);
+    const grid=new Float32Array(nx*ny*nz),ids=new Int32Array(nx*ny*nz).fill(-1),P=[],index=[];
+    const X=i=>lo[0]+(i-1)*cell,Y=i=>lo[1]+(i-1)*cell,Z=i=>lo[2]+(i-1)*cell;
+    for(let z=0;z<nz;z++)for(let y=0;y<ny;y++)for(let x=0;x<nx;x++)grid[at(x,y,z)]=field(X(x),Y(y),Z(z));
+    const corner=[[0,0,0],[1,0,0],[0,1,0],[1,1,0],[0,0,1],[1,0,1],[0,1,1],[1,1,1]];
+    const edges=[[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
+    for(let z=0;z<nz-1;z++)for(let y=0;y<ny-1;y++)for(let x=0;x<nx-1;x++){
+      const f=corner.map(c=>grid[at(x+c[0],y+c[1],z+c[2])]);
+      let sx=0,sy=0,sz=0,m=0;
+      for(const [i,j] of edges)if((f[i]<0)!==(f[j]<0)){
+        const t=f[i]/(f[i]-f[j]);m++;
+        sx+=corner[i][0]+(corner[j][0]-corner[i][0])*t;sy+=corner[i][1]+(corner[j][1]-corner[i][1])*t;sz+=corner[i][2]+(corner[j][2]-corner[i][2])*t;
+      }
+      if(m){ids[at(x,y,z)]=P.length/3;P.push(X(x+sx/m),Y(y+sy/m),Z(z+sz/m));}
+    }
+    const quad=(a,b,c,d,flip)=>flip?index.push(a,c,b,a,d,c):index.push(a,b,c,a,c,d);
+    for(let z=1;z<nz-1;z++)for(let y=1;y<ny-1;y++)for(let x=1;x<nx-1;x++){
+      const s=grid[at(x,y,z)]<0;
+      if(s!==(grid[at(x+1,y,z)]<0))quad(ids[at(x,y-1,z-1)],ids[at(x,y,z-1)],ids[at(x,y,z)],ids[at(x,y-1,z)],!s);
+      if(s!==(grid[at(x,y+1,z)]<0))quad(ids[at(x-1,y,z-1)],ids[at(x-1,y,z)],ids[at(x,y,z)],ids[at(x,y,z-1)],!s);
+      if(s!==(grid[at(x,y,z+1)]<0))quad(ids[at(x-1,y-1,z)],ids[at(x,y-1,z)],ids[at(x,y,z)],ids[at(x-1,y,z)],!s);
+    }
+    const N=new Float32Array(P.length),C=new Float32Array(P.length),F=coat&&new Float32Array(P.length/3),e=cell*.6,mix=new THREE.Color();
+    for(let i=0;i<P.length;i+=3){
+      let gx,gy,gz;
+      for(let k=0;k<2;k++){
+        const x=P[i],y=P[i+1],z=P[i+2];
+        gx=field(x+e,y,z)-field(x-e,y,z);gy=field(x,y+e,z)-field(x,y-e,z);gz=field(x,y,z+e)-field(x,y,z-e);
+        const l=Math.hypot(gx,gy,gz)||1;gx/=l;gy/=l;gz/=l;
+        if(!k){const f=Math.max(-cell,Math.min(cell,field(x,y,z)));P[i]-=gx*f;P[i+1]-=gy*f;P[i+2]-=gz*f;}
+      }
+      N[i]=gx;N[i+1]=gy;N[i+2]=gz;
+      const x=P[i],y=P[i+1],z=P[i+2];let r=0,g=0,b=0,sum=0,least=1e3;
+      for(const p of solid)least=Math.min(least,p.near=reach(p,x,y,z));
+      for(const p of solid){const w=Math.exp(-(p.near-least)*(p.sharp||34));r+=p.hue.r*w;g+=p.hue.g*w;b+=p.hue.b*w;sum+=w;}
+      mix.setRGB(r/sum,g/sum,b/sum);
+      for(const p of paints){
+        const wob=.07*p.ra*(Math.sin(x*9/p.ra*.4+y*5)+Math.sin(z*8+y*7));
+        mix.lerp(p.hue,1-THREE.MathUtils.smoothstep(reach(p,x,y,z)+wob,-cell*.5,cell*.5));
+      }
+      for(const p of cuts)mix.multiplyScalar(1-.45*(1-THREE.MathUtils.smoothstep(reach(p,x,y,z),0,.05)));
+      C[i]=mix.r;C[i+1]=mix.g;C[i+2]=mix.b;
+      if(coat){
+        let len=0,all=0;
+        for(const p of solid){const w=Math.exp(-(p.near-least)*Math.min(p.sharp||18,60));len+=(p.fur??coat.length)*w;all+=w;}
+        len/=all;
+        for(const p of cuts)len*=THREE.MathUtils.smoothstep(reach(p,x,y,z),0,.05);
+        for(const [bx,by,bz,br] of coat.bare||[])len*=THREE.MathUtils.smoothstep(Math.hypot(x-bx,y-by,z-bz),br*.92,br*1.5);
+        F[i/3]=len;
+      }
+    }
+    const g=new THREE.BufferGeometry();
+    g.setAttribute("position",new THREE.Float32BufferAttribute(P,3));
+    g.setAttribute("normal",new THREE.BufferAttribute(N,3));
+    g.setAttribute("color",new THREE.BufferAttribute(C,3));
+    g.setIndex(index);
+    if(coat){
+      const K=new Float32Array(P.length),c=V(...coat.comb).normalize();
+      for(let i=0;i<P.length;i+=3){K[i]=c.x;K[i+1]=c.y;K[i+2]=c.z;}
+      g.setAttribute("fur",new THREE.BufferAttribute(F,1));g.setAttribute("comb",new THREE.BufferAttribute(K,3));
+    }
+    return g;
+  }
+
+  /* ---------- 毛髮 ----------
+     絨毛:同一個外形往外長出很多層,每一層只留下一根根毛的橫切面,疊起來就是蓬蓬的毛;離鏡頭遠的動物少畫幾層。
+     長毛(鬃毛、瀏海、尾巴):一根根真的細毛,從毛根往下垂,碰到身體會滑開。 */
+  const wind={value:0};
+  function furMaterial({density=52,lay=.7,curl=0,clump=5,fluff=.5}){
+    const own={layers:{value:16},detail:{value:1}};
+    const m=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1});
+    m.onBeforeCompile=s=>{
+      Object.assign(s.uniforms,own,{wind});
+      s.vertexShader="attribute float fur;attribute vec3 comb;uniform float layers,wind;varying float vShell,vFur;varying vec3 vRoot;\n"+s.vertexShader.replace("#include <begin_vertex>",`
+        vShell=(float(gl_InstanceID)+1.)/layers;vFur=fur;vRoot=position;
+        vec3 flat_=comb-normal*dot(comb,normal);
+        flat_+=vec3(sin(wind*1.7+position.y*5.),0.,cos(wind*1.3+position.x*5.))*.10;
+        vec3 transformed=position+normal*fur*vShell*(1.-${(lay*.26).toFixed(3)}*vShell)+flat_*fur*vShell*vShell*${(lay*.62).toFixed(3)};`);
+      s.fragmentShader=`uniform float detail;varying float vShell,vFur;varying vec3 vRoot;${noise}\n`+s.fragmentShader
+        .replace("#include <color_fragment>",`#include <color_fragment>
+          if(vFur<.004)discard;
+          float tuft=cNoise(vRoot*${clump.toFixed(2)}),tuft2=cNoise(vRoot*${(clump*2.7).toFixed(2)}+7.);
+          vec3 at=vRoot*${(density*(curl?1.25:1.95)).toFixed(1)}*detail;
+          ${curl?`at+=vec3(sin(vShell*6.+tuft*19.),cos(vShell*5.+tuft2*17.),sin(vShell*5.5+tuft*13.+2.))*${curl.toFixed(2)}*vShell;`:`at+=(vec3(tuft2,tuft,cNoise(vRoot*${(clump*3.1).toFixed(2)}+19.))-.5)*vec3(9.,6.,9.)*vShell*vShell*detail+(vec3(cNoise(vRoot*41.),cNoise(vRoot*43.+5.),cNoise(vRoot*37.+11.))-.5)*2.6*vShell;`}
+          vec3 id=floor(at),in_=fract(at)-.5;
+          float seed=cHash(id),tall=mix(.42,1.,seed)*mix(1.,.45+.75*tuft,${fluff.toFixed(2)})*mix(1.,.6+.6*tuft2,${(fluff*.7).toFixed(2)});
+          vec2 off=(vec2(cHash(id+3.),cHash(id+5.))-.5)*.34;
+          float thick=.70*pow(max(0.,1.-vShell/max(tall,.01)),.62);
+          if(length(in_-vec3(off,off.x))>thick)discard;
+          diffuseColor.rgb*=mix(.60,1.14,smoothstep(0.,.9,vShell/max(tall,.01)))*(.90+.20*cHash(id+9.))*(.90+.2*tuft);`)
+        .replace("#include <opaque_fragment>",`
+          float furRim=pow(1.-abs(dot(normalize(vViewPosition),normalize(vNormal))),2.5);
+          outgoingLight+=diffuseColor.rgb*furRim*vShell*.34;     // 逆光時毛邊會透亮
+          #include <opaque_fragment>`);
+    };
+    m.customProgramCacheKey=()=>["fur",density,lay,curl,clump,fluff].join();
+    m.userData.own=own;
+    return m;
+  }
+  function furMesh(base,material){
+    const g=new THREE.InstancedBufferGeometry();
+    for(const k of ["position","normal","color","fur","comb"])g.setAttribute(k,base.attributes[k]);
+    g.setIndex(base.index);g.instanceCount=16;
+    const m=new THREE.Mesh(g,material);m.raycast=()=>{};m.userData.fur=true;return m;
+  }
+  const lockMaterial=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.72});
+  lockMaterial.onBeforeCompile=s=>{
+    s.uniforms.wind=wind;
+    s.vertexShader="attribute float tip;attribute vec3 root;uniform float wind;\n"+s.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
+      vec3 down=normalize(transpose(mat3(modelMatrix))*vec3(0.,-1.,0.)),hang=position-root,turnBy=cross(vec3(0.,-1.,0.),down);
+      float cosBy=-down.y,sinBy=length(turnBy);
+      if(sinBy>.02){vec3 k=turnBy/sinBy;transformed=root+mix(hang,hang*cosBy+cross(k,hang)*sinBy+k*dot(k,hang)*(1.-cosBy),smoothstep(0.,.35,tip));}
+      transformed+=vec3(sin(wind*1.9+position.y*4.+position.z*3.),0.,cos(wind*1.6+position.y*5.))*tip*tip*.030;`);
+  };
+  lockMaterial.customProgramCacheKey=()=>"locks";
+  // roots:[{p 毛根,d 一開始的方向,len,c 顏色,w 粗細}];avoid 是要滑開的身體外形;fall 往下垂的程度
+  function hairLocks(roots,avoid,fall=.55,wave=.25){
+    const P=[],N=[],C=[],T=[],R=[],I=[],seg=8,field=avoid&&shape(avoid).field,q=V(0,0,0),d=V(0,0,0),u=V(0,0,0),v=V(0,0,0),col=new THREE.Color();
+    for(let i=roots.length-1;i>0;i--){const j=Math.floor(chance()*(i+1));[roots[i],roots[j]]=[roots[j],roots[i]];}    // 打散順序,遠看只畫前面一部分也很平均
+    roots.forEach((r,n)=>{
+      q.set(...r.p);d.set(...r.d).normalize();const step=r.len/seg,first=P.length/3,shade=.86+.34*((n*.618)%1),phase=n*2.4;
+      for(let k=0;k<=seg;k++){
+        const t=k/seg,w=(r.w||.014)*(k===seg?.12:Math.pow(1-t*.72,1)*(k?1:.8));
+        u.set(d.y,-d.x,.31).cross(d).normalize();v.crossVectors(d,u).normalize();
+        for(let i=0;i<3;i++){
+          const a=i*2.094,x=Math.cos(a),y=Math.sin(a);
+          const nx=u.x*x+v.x*y,ny=u.y*x+v.y*y,nz=u.z*x+v.z*y;
+          P.push(q.x+nx*w,q.y+ny*w,q.z+nz*w);N.push(nx*.55,ny*.55+.55,nz*.55);T.push(t);R.push(...r.p);
+          col.set(r.c).multiplyScalar(shade*(.80+.32*t));C.push(col.r,col.g,col.b);
+          if(k<seg){const a0=first+k*3+i,b0=first+k*3+(i+1)%3;I.push(a0,b0,a0+3,b0,b0+3,a0+3);}
+        }
+        d.y-=fall*.22;d.x+=Math.sin(phase+k*1.3)*wave*.16;d.z+=Math.cos(phase*1.7+k*1.1)*wave*.16;d.normalize();
+        q.addScaledVector(d,step);
+        if(field)for(let z=0;z<3;z++){
+          const f=field(q.x,q.y,q.z)-.035;if(f>=0)break;
+          const e=.02,gx=field(q.x+e,q.y,q.z)-field(q.x-e,q.y,q.z),gy=field(q.x,q.y+e,q.z)-field(q.x,q.y-e,q.z),gz=field(q.x,q.y,q.z+e)-field(q.x,q.y,q.z-e),l=Math.hypot(gx,gy,gz)||1;
+          q.x-=gx/l*f;q.y-=gy/l*f;q.z-=gz/l*f;
+        }
+      }
+    });
+    const g=new THREE.BufferGeometry();
+    g.setAttribute("position",new THREE.Float32BufferAttribute(P,3));g.setAttribute("normal",new THREE.Float32BufferAttribute(N,3));
+    g.setAttribute("color",new THREE.Float32BufferAttribute(C,3));g.setAttribute("tip",new THREE.Float32BufferAttribute(T,1));g.setAttribute("root",new THREE.Float32BufferAttribute(R,3));g.setIndex(I);g.computeBoundingSphere();g.boundingSphere.radius+=.6;
+    return g;
+  }
+  const chance=(seed=>()=>((seed=seed*16807%2147483647)/2147483647))(4711),around=n=>(chance()-.5)*2*n;
+
+  /* ---------- 每種動物怎麼捏(面朝 +z,腳踩 y=0) ---------- */
+  const both=f=>[f(1),f(-1)];
+  function equine({coat,mane,nose=coat,hoof=0x3d2c22,sock,blaze,patches=[],ear=1,size=1,saddle=false,plush=.085,upright=false}){
+    const leg=(front)=>[
+      {a:[0,.02,0],b:[0,-.62,front?.02:-.05],r:front?.25:.30,r2:.165,c:coat},
+      {a:[0,-.62,front?.02:-.05],b:[0,-1.16,0],r:.165,r2:.16,c:coat,fur:plush},{a:[0,-1.10,-.03],r:.165,c:coat,fur:.17,k:.05},
+      ...(sock?[{a:[0,-1.12,0],r:.30,c:sock,paint:true}]:[]),
+      {a:[0,-1.27,.04],r:.19,c:hoof,k:.04,sharp:90,fur:0}];
+    return {
+      size,nod:1.30,tuck:-.52,
+      body:[{a:[0,1.80,-.78],r:.66,c:coat},{a:[0,1.70,.02],r:.60,c:coat,k:.35},{a:[0,1.80,.74],r:.60,c:coat,k:.35},...patches,
+        ...(saddle?[{a:[0,1.72,-.02],r:.68,c:0x4f7f78,clip:[-.50,.44],above:1.62,k:.02,sharp:200,fur:.012}]:[])],
+      neck:{p:[0,2.02,.88],list:[{a:[0,-.10,-.10],b:[0,.62,.44],r:.54,r2:.33,w:.88,c:coat},]},
+      head:{p:[0,.78,.50],list:[{a:[0,.05,-.02],b:[0,-.22,.66],r:.355,r2:.245,c:coat},{a:[0,-.24,.70],r:.275,c:nose,k:.16,sharp:18,fur:0},
+        ...(blaze?[{a:[0,.34,.22],b:[0,.02,.98],r:.10,c:blaze,paint:true}]:[]),
+        ...both(s=>({a:[s*.115,-.17,.95],r:.055,cut:true,k:.05})),
+        ...both(s=>({a:[s*.18,.30,-.10],b:[s*.23,.30+.34*ear,-.13],r:.105,r2:.045,c:coat,k:.05}))]},
+      mouth:[.20,-.36,.017],eyes:{x:.185,y:.25,z:.245,r:.150},lid:coat,
+      legs:{x:.33,y:1.46,z:[.74,-.80],front:leg(true),back:leg(false)},
+      tail:{p:[0,2.10,-1.34],list:[{a:[0,.02,.06],b:[0,-.26,-.16],r:.10,r2:.07,c:mane}]},
+      saddle,fur:{body:plush,neck:plush*1.1,head:plush*.42,legs:plush*.8,tail:.05,density:50,lay:.80,clump:4.6,fluff:.50},
+      locks:()=>{
+        const m=[],f=[],t=[];
+        // 鬃毛:沿著脖子上緣長出來,大部分往右邊垂;驢子的是短短直立的
+        for(let i=0;i<(upright?460:900);i++){
+          const k=i/(upright?460:900),side=chance()<.72?1:-1,y=-.02+k*.92,z=-.62+k*.70;
+          m.push(upright?{p:[around(.05),y,z+.02],d:[around(.35),.75,-.75+around(.3)],len:.26+chance()*.12,c:mane,w:.013}
+            :{p:[around(.05),y,z+.03],d:[side*(.75+chance()*.5),.42,-.30+around(.35)],len:.62+chance()*.36,c:mane,w:.0135});
+        }
+        for(let i=0;i<(upright?80:230);i++)f.push({p:[around(.09),.33+around(.03),-.08+around(.07)],d:[around(.6),.45,.75],len:(upright?.24:.42)+chance()*.18,c:mane,w:.012});
+        for(let i=0;i<(upright?300:900);i++){
+          const k=chance(),low=upright;
+          t.push({p:[around(.07),.03-.30*k,.02-.19*k+around(.05)],d:[around(.45),low?-.6:.10,-.9],len:(low?.50:1.05)+chance()*(low?.25:.42),c:mane,w:.014});
+        }
+        return {neck:[m,upright?.10:1.05,.30],head:[f,upright?.2:.50,.2],tail:[t,.75,.22]};
+      }
+    };
+  }
+  const recipes={
+    horse:()=>equine({coat:0x9a4f28,mane:0x3f2216,nose:0x7a3d22,blaze:0xf3e4cc,sock:0xf0e2cc,saddle:true,size:.94}),
+    pinto:()=>equine({coat:0xf1e7d6,mane:0x2c2624,nose:0xd9b7a4,size:.86,patches:[
+      {a:[.45,2.0,-.6],r:.62,c:0x2f2826,paint:true},{a:[-.5,1.7,.25],r:.55,c:0x2f2826,paint:true},{a:[.4,1.6,.95],r:.42,c:0x2f2826,paint:true},{a:[-.4,2.0,-1.1],r:.42,c:0x2f2826,paint:true}]}),
+    grey:()=>equine({coat:0xb9bfc4,mane:0xf2efe8,nose:0x8c8d93,sock:0xe8e6e0,size:.88}),
+    donkey:()=>({...equine({coat:0x9b8877,mane:0x4a3a30,nose:0xefe3d0,ear:2.1,size:.76,plush:.135,upright:true}),lid:0x8a7868}),
+    cow:()=>{
+      const cream=0xf5ecdc,black=0x35302f,pink=0xe9a79b;
+      const leg=[{a:[0,0,0],b:[0,-.80,0],r:.25,r2:.17,c:cream},{a:[0,-.86,.03],r:.185,c:0x5b4638,k:.04,sharp:90,fur:0}];
+      return {nod:1.15,tuck:-.10,size:.90,
+        body:[{a:[0,1.52,-.72],r:.72,c:cream,w:1.05},{a:[0,1.44,.05],r:.74,c:cream,k:.4,w:1.05},{a:[0,1.56,.72],r:.64,c:cream,k:.4},{a:[0,.86,-.55],r:.26,c:pink,k:.14,sharp:60,fur:0},
+          {a:[.55,1.85,-.65],r:.55,c:black,paint:true},{a:[-.6,1.55,.1],r:.52,c:black,paint:true},{a:[.55,1.25,.55],r:.40,c:black,paint:true},{a:[-.35,2.1,.85],r:.42,c:black,paint:true},{a:[-.5,1.7,-1.2],r:.34,c:black,paint:true}],
+        neck:{p:[0,1.72,1.0],list:[{a:[0,-.08,-.1],b:[0,.34,.42],r:.48,r2:.36,c:cream},{a:[.3,.3,-.05],r:.34,c:black,paint:true}]},
+        head:{p:[0,.44,.50],list:[{a:[0,.10,0],b:[0,-.12,.50],r:.37,r2:.29,c:cream},{a:[-.13,-.20,.62],b:[.13,-.20,.62],r:.25,c:pink,k:.10,sharp:60,fur:0},
+          {a:[.30,.16,.10],r:.27,c:black,paint:true},...both(s=>({a:[s*.15,-.12,.86],r:.05,cut:true,k:.04})),
+          ...both(s=>({a:[s*.34,.22,-.08],b:[s*.66,.14,-.12],r:.10,r2:.13,c:s>0?black:cream,k:.05})),
+          ...both(s=>({a:[s*.20,.40,-.06],b:[s*.30,.62,-.02],r:.085,r2:.04,c:0xe2cfa6,k:.03,sharp:90,fur:0})),{a:[0,.46,-.02],r:.15,c:cream,k:.08}]},
+        mouth:[.23,-.25,.017],eyes:{x:.175,y:.26,z:.28,r:.135},lid:cream,
+        legs:{x:.38,y:1.05,z:[.72,-.78],front:leg,back:leg},
+        tail:{p:[0,1.95,-1.36],list:[{a:[0,0,0],b:[0,-.80,-.16],r:.07,r2:.05,c:cream}]},
+        fur:{body:.115,neck:.13,head:.045,legs:.085,tail:.03,density:48,lay:.70,clump:4.8,fluff:.55},
+        locks:()=>({head:[Array.from({length:420},()=>({p:[around(.13),.47+around(.04),.0+around(.12)],d:[around(.9),.5,.65],len:.26+chance()*.20,c:cream,w:.012})),.50,.5],
+          tail:[Array.from({length:420},()=>({p:[around(.03),-.70-chance()*.16,-.15+around(.03)],d:[around(.8),-.4,around(.8)],len:.30+chance()*.22,c:black,w:.012})),.6,.3]})};
+    },
+    sheep:()=>{
+      const face=0xc9a184,wool=0xf3e7cf;
+      const leg=[{a:[0,0,0],b:[0,-.52,0],r:.105,r2:.10,c:face},{a:[0,-.58,.03],r:.125,c:0x5a463a,k:.04,sharp:90,fur:0},{a:[0,.02,0],r:.13,c:wool,fur:.10,k:.05}];
+      return {nod:.98,tuck:-.05,size:1.06,fur:{body:.23,neck:.10,head:.010,legs:.012,tail:.13,density:36,lay:.18,curl:1.5,clump:6.2,fluff:.78},
+        body:[{a:[0,.98,-.34],r:.47,c:wool,w:1.06},{a:[0,.98,.30],r:.45,c:wool,k:.3,w:1.06}],
+        neck:{p:[0,1.18,.58],list:[{a:[0,-.08,-.12],b:[0,.12,.14],r:.24,r2:.19,c:face}]},
+        head:{p:[0,.20,.20],list:[{a:[0,.10,0],b:[0,-.13,.34],r:.255,r2:.205,c:face},
+          ...both(s=>({a:[s*.075,-.10,.53],r:.030,cut:true,k:.03})),
+          ...both(s=>({a:[s*.21,.14,-.06],b:[s*.47,.02,-.08],r:.07,r2:.085,c:face,k:.05})),{a:[0,.30,-.10],r:.19,c:wool,w:1.15,fur:.19,k:.05,sharp:70}]},
+        mouth:[.105,-.21,.012],eyes:{x:.115,y:.225,z:.155,r:.098},lid:face,
+        legs:{x:.24,y:.70,z:[.36,-.40],front:leg,back:leg},
+        tail:{p:[0,1.10,-.88],list:[{a:[0,0,0],b:[0,-.10,-.10],r:.12,r2:.10,c:wool}]}};
+    },
+    rabbit:(color=0xffffff)=>{
+      const fur=hue(color).lerp(hue(0xf2dfc6),color===0xffffff?.35:.12).getHex(),inner=0xe9a9a0;
+      const leg=front=>front?[{a:[0,0,0],b:[0,-.22,.05],r:.075,r2:.065,c:fur}]:[{a:[0,.04,-.02],r:.15,c:fur},{a:[0,-.18,-.02],b:[0,-.18,.16],r:.075,r2:.07,c:fur,k:.08}];
+      return {nod:.42,tuck:0,size:1.12,
+        body:[{a:[0,.36,-.16],r:.29,c:fur},{a:[0,.38,.12],r:.215,c:fur,k:.2}],
+        neck:{p:[0,.52,.22],list:[{a:[0,-.05,-.03],b:[0,.05,.05],r:.16,r2:.15,c:fur}]},
+        head:{p:[0,.13,.09],list:[{a:[0,.04,0],b:[0,-.02,.15],r:.195,r2:.145,c:fur},...both(s=>({a:[s*.055,-.06,.22],r:.08,c:0xfff4e4,k:.05,sharp:50})),{a:[0,.0,.295],r:.035,c:inner,k:.02,sharp:200,fur:0},
+          ...both(s=>({a:[s*.085,.18,-.05],b:[s*.13,.56,-.09],r:.062,r2:.055,c:fur,k:.04,fur:.022})),...both(s=>({a:[s*.09,.26,.01],b:[s*.132,.53,-.03],r:.036,c:inner,paint:true}))]},
+        eyes:{x:.10,y:.115,z:.115,r:.072},lid:fur,
+        legs:{x:.13,y:.26,z:[.20,-.20],front:leg(true),back:leg(false)},
+        tail:{p:[0,.36,-.45],list:[{a:[0,0,0],r:.085,c:0xfffaf0}]},
+        fur:{body:.115,neck:.11,head:.060,legs:.05,tail:.13,density:74,lay:.42,clump:9,fluff:.60}};
+    },
+    collie:()=>{
+      const black=0x37322f,white=0xf6eee0,tan=0xb9723f;
+      const leg=[{a:[0,0,0],b:[0,-.52,0],r:.125,r2:.085,c:black},{a:[0,-.50,.0],r:.16,c:white,paint:true},{a:[0,-.565,.05],r:.095,c:white,k:.05,fur:.020},{a:[0,-.22,-.09],r:.08,c:black,fur:.13,k:.05}];
+      return {nod:1,tuck:.1,size:1.08,
+        body:[{a:[0,.84,-.42],r:.29,c:black,fur:.17},{a:[0,.86,.02],r:.28,c:black,k:.25},{a:[0,.90,.36],r:.31,c:black,k:.25},{a:[0,.78,.52],r:.19,c:white,k:.12,fur:.20,sharp:30},{a:[0,.80,.62],r:.34,c:white,paint:true}],
+        neck:{p:[0,1.06,.50],list:[{a:[0,-.10,-.08],b:[0,.20,.10],r:.27,r2:.20,c:white},{a:[0,.12,-.14],r:.21,c:black,paint:true}]},
+        head:{p:[0,.30,.14],list:[{a:[0,.06,0],r:.255,c:black},{a:[0,-.02,.12],b:[0,-.05,.42],r:.17,r2:.115,c:white,k:.10,sharp:40,fur:.016},{a:[0,.22,.18],b:[0,.05,.32],r:.075,c:white,paint:true},
+          ...both(s=>({a:[s*.17,.0,.20],r:.085,c:tan,paint:true})),{a:[0,.02,.55],r:.07,c:0x24201f,k:.02,sharp:200,fur:0},
+          ...both(s=>({a:[s*.17,.24,-.04],b:[s*.25,.42,-.04],r:.095,r2:.05,c:black,k:.05})),...both(s=>({a:[s*.25,.43,-.03],b:[s*.29,.36,.08],r:.05,r2:.03,c:black,k:.04}))]},
+        mouth:[.075,-.10,.010],eyes:{x:.108,y:.155,z:.165,r:.088},lid:black,
+        legs:{x:.17,y:.64,z:[.36,-.48],front:leg,back:leg},
+        tail:{p:[0,.96,-.68],list:[{a:[0,0,0],b:[0,.10,-.30],r:.08,r2:.13,c:black},{a:[0,.10,-.30],b:[0,.34,-.46],r:.13,r2:.06,c:white}]},
+        fur:{body:.115,neck:.19,head:.045,legs:.035,tail:.20,density:66,lay:.80,clump:5.5,fluff:.62}};
+    }
+  };
+
+  const white=new THREE.MeshStandardMaterial({color:0xfffdf6,roughness:.16,emissive:0xfff3e0,emissiveIntensity:.16}),pupilMat=new THREE.MeshStandardMaterial({color:0x14100f,roughness:.12});
+  const ball=new THREE.SphereGeometry(1,26,18),lidShape=new THREE.SphereGeometry(1.09,22,12,0,Math.PI*2,0,Math.PI*.5);
+  // 乒乓球眼睛:白球上黏一顆黑瞳孔,眼皮是一片可以轉下來的半球
+  function eyeball(r,lidColor){
+    const g=new THREE.Group(),w=new THREE.Mesh(ball,white),aim=new THREE.Group(),p=new THREE.Mesh(ball,pupilMat);
+    p.scale.set(.46,.46,.20);p.position.z=.90;aim.add(p);g.add(w,aim);
+    let lid=null;
+    if(lidColor!=null){lid=new THREE.Mesh(lidShape,new THREE.MeshStandardMaterial({color:lidColor,roughness:.6,side:THREE.DoubleSide}));g.add(lid);}
+    g.scale.setScalar(r);g.userData={aim,lid};return g;
+  }
+  const parts=new Map();
+  function part(key,list,res){if(!parts.has(key))parts.set(key,sculpt(list,res));return parts.get(key);}
+  const skin=clayMaterial({vertexColors:true},.8);
+  const lips=new THREE.MeshStandardMaterial({color:0x4a2720,roughness:.6});
+  const tick=()=>Math.floor(performance.now()/83);    // 一秒 12 張,定格動畫的節奏
+
+  // 換掉一隻動物的外形:走路、吃草、眨眼仍由原本的程式決定,這裡只負責把姿勢擺到黏土偶上
+  function puppet(a,kind,color){
+    const r=recipes[kind](color),id=kind+(color||""),g=a.g,rig=new THREE.Group();
+    g.clear();g.add(rig);rig.scale.setScalar(r.size);
+    const coat=furMaterial(r.fur),hair=[],locks=[],combs={body:[0,-.45,-1],neck:[0,-1,-.45],head:[0,.25,-1],front:[0,-1,-.15],back:[0,-1,-.25],tail:[0,-.8,-.6]};
+    const bare=both(s=>[s*r.eyes.x,r.eyes.y,r.eyes.z,r.eyes.r]);
+    const add=(name,list,res,parent)=>{
+      const m=new THREE.Mesh(part(id+name,list,res),skin);parent.add(m);
+      const spec={length:r.fur[name==="front"||name==="back"?"legs":name],comb:combs[name],bare:name==="head"?bare:null},key=id+name+"fur";
+      if(!parts.has(key))parts.set(key,sculpt(list,Math.round(res*.86),spec));
+      const f=furMesh(parts.get(key),coat);parent.add(f);hair.push(f);return m;
+    };
+    const core=new THREE.Group();rig.add(core);
+    add("body",r.body,34,core);
+    const neck=new THREE.Group(),head=new THREE.Group(),tail=new THREE.Group();
+    neck.position.set(...r.neck.p);head.position.set(...r.head.p);tail.position.set(...r.tail.p);
+    core.add(neck,tail);neck.add(head);
+    add("neck",r.neck.list,28,neck);add("head",r.head.list,42,head);add("tail",r.tail.list,20,tail);
+    if(r.locks){
+      if(!parts.has(id+"locks")){const L=r.locks(),out={};for(const k in L)out[k]=hairLocks(L[k][0],k==="tail"?null:r[k].list,L[k][1],L[k][2]);parts.set(id+"locks",out);}
+      const L=parts.get(id+"locks");for(const k in L){const m=new THREE.Mesh(L[k],lockMaterial);m.raycast=()=>{};m.userData.lock=true;locks.push(m);({neck,head,tail})[k].add(m);}
+    }
+    const eyes=both(s=>{const e=eyeball(r.eyes.r,r.lid);e.position.set(s*r.eyes.x,r.eyes.y,r.eyes.z);e.rotation.set(-.08,s*.20,0);head.add(e);return e;});
+    if(r.mouth){                                          // 一條貼著臉的微笑
+      const [w,y,t]=r.mouth,{field}=shape(r.head.list),line=[];
+      for(let i=-6;i<=6;i++){const x=w*i/6,v=y+w*.42*(i/6)**2;let z=1.6;while(z>0&&field(x,v,z)>0)z-=.004;line.push(V(x,v,z-t*.25));}
+      const m=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line),30,t,7),lips);m.userData.plain=true;head.add(m);
+    }
+    const legs=[0,1,2,3].map(i=>{
+      const front=i<2,l=new THREE.Group();l.position.set((i%2?1:-1)*r.legs.x,r.legs.y,r.legs.z[front?0:1]);
+      add(front?"front":"back",front?r.legs.front:r.legs.back,26,l);core.add(l);l.userData.y=r.legs.y;return l;
+    });
+    if(r.saddle){
+      const leather=clayMaterial({color:0x6b3b22,roughness:.42},.6),strap=clayMaterial({color:0x4a2a1b,roughness:.4},.3),brass=new THREE.MeshStandardMaterial({color:0xd9a441,metalness:.7,roughness:.3});
+      core.add(new THREE.Mesh(part("saddle",[{a:[0,2.24,-.26],b:[0,2.24,.24],r:.21,w:1.9,c:0xffffff},{a:[-.16,2.47,-.40],b:[.16,2.47,-.40],r:.085,c:0xffffff,k:.16},{a:[0,2.46,.32],b:[0,2.60,.38],r:.07,c:0xffffff,k:.12},
+        ...both(s=>({a:[s*.55,2.05,.0],b:[s*.64,1.62,.04],r:.10,w:.7,c:0xffffff,k:.12}))],36),leather));
+      const ring=(rad,y,z,tilt,sx=1)=>{const t=new THREE.Mesh(new THREE.TorusGeometry(rad,.028,8,36),strap);t.position.set(0,y,z);t.rotation.x=tilt;t.scale.x=sx;head.add(t);};
+      ring(.318,-.15,.50,-.38);ring(.382,.05,.02,-.30,1.0);
+      for(const s of [1,-1]){
+        const c=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(s*.355,.02,.06),V(s*.342,-.08,.30),V(s*.297,-.16,.50)]),12,.024,6),strap),b=new THREE.Mesh(new THREE.TorusGeometry(.05,.017,8,18),brass);
+        b.position.set(s*.310,-.16,.50);b.rotation.y=Math.PI/2;head.add(c,b);
+      }
+    }
+    rig.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
+    for(const e of eyes)e.traverse(o=>{o.receiveShadow=o.castShadow=false;o.userData.plain=true;});    // 眼睛太小,影子會有鋸齒
+    for(const f of [...hair,...locks])f.castShadow=false;for(const f of hair)f.receiveShadow=false;
+    // 立體的身體有前後長度:量出鼻尖到屁股,整隻往後移到正中間,避障的半徑也照真正的身長
+    rig.updateMatrixWorld(true);
+    const span=new THREE.Box3(),inverse=g.matrixWorld.clone().invert(),piece=new THREE.Box3();
+    rig.traverse(o=>{if(!o.isMesh||o.userData.fur||tail===o.parent||!o.geometry.attributes.position)return;o.geometry.computeBoundingBox();piece.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).applyMatrix4(inverse);span.union(piece);});
+    const middle=(span.min.z+span.max.z)/2;rig.position.z=-middle;a.reach=(span.max.z-span.min.z)/2;
+    let last=-1,glance=0,lookX=0,lookY=0;const eyelid=a.look[0];
+    if(r.saddle)a.saddle={y:2.44*r.size,z:-.02-middle};
+    a.redraw=camera=>{
+      const now=tick();if(now===last)return;last=now;
+      const far=camera.position.distanceTo(g.position),layers=far<9?26:far<16?17:far<30?10:far<48?6:4;     // 遠的少畫幾層、毛粗一點,才不會閃也比較省
+      coat.userData.own.layers.value=layers;coat.userData.own.detail.value=far<13?1:far<26?.62:.40;for(const f of hair){f.geometry.instanceCount=layers;f.visible=far<48||f.parent===core||f.parent===neck;}
+      const part=far<16?1:far<30?.6:.3;for(const m of locks)m.geometry.setDrawRange(0,Math.floor(m.geometry.index.count/144*part)*144);
+      core.position.y=a.bob/r.size;
+      const nod=a.hd.rotation.x;
+      neck.rotation.x=nod*r.nod;head.rotation.x=nod>.3?(nod-.3)*r.tuck:0;head.rotation.z=Math.sin(now*.05+a.ph)*.05;
+      const chew=1+a.jaw.rotation.x*.9;head.scale.set(2-chew,chew,1);
+      tail.rotation.set(-a.tl.rotation.x*.9,0,a.tl.rotation.z*(kind==="collie"?1.5:.9));
+      legs.forEach((l,i)=>{const s=a.legs[i];l.rotation.x=s.rotation.x*(kind==="rabbit"?1.5:1.05);l.position.y=l.userData.y+(a.hop?0:(s.userData.lift||0)*.13);});
+      if(--glance<0){glance=9+Math.random()*26;lookX=(Math.random()-.5)*.75;lookY=(Math.random()-.5)*.42;}
+      const open=eyelid.scale.y;
+      eyes.forEach((e,i)=>{e.userData.aim.rotation.set(lookY,lookX+(i?.10:-.10),0);e.userData.lid.rotation.x=open>.6?-.82:open>.3?.1:.95;});
+    };
+    a.saddlePose=(camera,position,quaternion)=>{
+      if(!r.saddle)return false;
+      quaternion.copy(g.quaternion);
+      position.set(0,2.46*r.size+a.bob,-.02-middle).applyQuaternion(quaternion).add(g.position);
+      return true;
+    };
+    a.solid=true;
+    return a;
+  }
+  // 雞:胖胖的水滴身體,啄地時整隻往前傾
+  function hen(color){
+    const g=new THREE.Group(),tip=new THREE.Group(),c=hue(color).lerp(hue(0xf3e2c4),.18).getHex();tip.position.y=.30;g.add(tip);
+    const plume=[{a:[0,.05,-.02],r:.225,c},{a:[0,.14,-.26],b:[0,.30,-.36],r:.10,r2:.05,c},{a:[0,.18,.12],b:[0,.38,.17],r:.13,r2:.115,c,k:.12},
+      {a:[0,.36,.27],b:[0,.34,.36],r:.045,r2:.015,c:0xe59a35,k:.01,sharp:200},{a:[0,.49,.20],r:.05,c:0xd0432f,k:.02,sharp:200},{a:[0,.51,.12],r:.045,c:0xd0432f,k:.02,sharp:200},{a:[0,.26,.30],r:.04,c:0xd0432f,k:.02,sharp:200},
+      ...both(s=>({a:[s*.20,.08,.02],b:[s*.19,.06,-.16],r:.09,r2:.05,c,k:.04}))].map(p=>p.sharp?{...p,fur:0}:p);
+    tip.add(new THREE.Mesh(part("hen"+color,plume,34),skin));
+    const coat=furMaterial({density:44,lay:.95,clump:9,fluff:.55});coat.userData.own.layers.value=9;coat.userData.own.detail.value=.8;
+    if(!parts.has("henfur"+color))parts.set("henfur"+color,sculpt(plume,24,{length:.075,comb:[0,-.35,-1],bare:both(s=>[s*.075,.41,.245,.055])}));
+    const down=furMesh(parts.get("henfur"+color),coat);down.geometry.instanceCount=9;tip.add(down);
+    for(const e of both(s=>{const e=eyeball(.05,null);e.position.set(s*.075,.41,.245);e.rotation.y=s*.35;return e;}))tip.add(e);
+    const foot=new THREE.MeshStandardMaterial({color:0xe59a35,roughness:.6});
+    for(const s of [1,-1]){const l=new THREE.Mesh(new THREE.CapsuleGeometry(.022,.16,4,8),foot);l.position.set(s*.08,.10,0);const f=new THREE.Mesh(ball,foot);f.scale.set(.055,.02,.08);f.position.set(s*.08,.02,.03);g.add(l,f);}
+    g.traverse(o=>{if(o.isMesh)o.castShadow=o.receiveShadow=!o.userData.fur;});
+    g.userData.paint=(look=1,peck=0)=>{tip.rotation.x=Math.round(peck*6)/6*1.25;g.rotation.y=look*1.1;};
+    g.userData.dispose=()=>{};
+    return g;
+  }
+
+  /* ---------- 佈景 ---------- */
+  let seed=20251;const rand=()=>((seed=seed*16807%2147483647)/2147483647);
+  // 樹:捏出來的樹幹,加上一簇簇小葉子和果子
+  function tree(height=4.3,fruit=0xd9432f){
+    const g=new THREE.Group(),k=height/4.3;g.scale.setScalar(k);
+    g.add(new THREE.Mesh(part("trunk",[{a:[0,.05,0],b:[.05,1.25,0],r:.30,r2:.19,c:0x7b5637},{a:[.05,1.2,0],b:[-.38,2.1,.12],r:.17,r2:.10,c:0x7b5637},{a:[.05,1.2,0],b:[.46,2.0,-.1],r:.16,r2:.10,c:0x7b5637},
+      ...[0,1.3,2.6,3.9,5.2].map(a=>({a:[Math.cos(a)*.1,.12,Math.sin(a)*.1],b:[Math.cos(a)*.42,.0,Math.sin(a)*.42],r:.13,r2:.07,c:0x6b4a30}))],36),skin));
+    const puffs=[[0,2.75,0,1.0],[-.72,2.42,.25,.72],[.74,2.45,-.15,.74],[.15,2.35,.72,.68],[-.1,2.45,-.75,.68],[-.35,3.35,.1,.66],[.42,3.25,.2,.62]];
+    const count=620,leaf=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),new THREE.MeshStandardMaterial({roughness:.85}),count),o=new THREE.Object3D(),c=new THREE.Color();
+    for(let i=0;i<count;i++){
+      const p=puffs[i%puffs.length],y=1-2*rand(),a=rand()*6.283,s=Math.sqrt(1-y*y),r=p[3]*(.90+rand()*.16);
+      o.position.set(p[0]+Math.cos(a)*s*r,p[1]+y*r*.86,p[2]+Math.sin(a)*s*r);
+      o.rotation.set(rand()*3,rand()*6,rand()*3);const w=.10+rand()*.075;o.scale.set(w*1.45,w*.62,w);o.updateMatrix();leaf.setMatrixAt(i,o.matrix);
+      leaf.setColorAt(i,c.setHSL(.235+rand()*.055,.46+rand()*.14,.27+rand()*.11+Math.max(0,o.position.y-2.4)*.055));
+    }
+    g.add(leaf);
+    const inside=new THREE.MeshStandardMaterial({color:0x3f5a26,roughness:1});
+    for(const p of puffs){const m=new THREE.Mesh(ball,inside);m.position.set(p[0],p[1],p[2]);m.scale.set(p[3]*.93,p[3]*.80,p[3]*.93);g.add(m);}
+    const apple=clayMaterial({color:fruit,roughness:.32},.4);
+    for(let i=0;i<13;i++){const p=puffs[(i*3)%puffs.length],a=i*2.4,m=new THREE.Mesh(ball,apple);m.scale.setScalar(.115);m.position.set(p[0]+Math.cos(a)*p[3]*1.0,p[1]-.10+Math.sin(i*1.7)*p[3]*.45,p[2]+Math.sin(a)*p[3]*1.0);g.add(m);}
+    g.traverse(m=>{if(m.isMesh){m.castShadow=m.receiveShadow=true;}});
+    leaf.raycast=()=>{};
+    return g;
+  }
+  // 乾砌石牆:三層不規則的石頭,頂上一排直立的石片。gap 是橋頭留的缺口
+  function stoneWall(radius,center,gap){
+    const geo=new THREE.IcosahedronGeometry(1,2),p=geo.attributes.position,v=V(0,0,0);
+    for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i);const m=Math.max(Math.abs(v.x),Math.abs(v.y),Math.abs(v.z));v.multiplyScalar(.58+.42/m*.86);p.setXYZ(i,v.x,v.y,v.z);}
+    geo.computeVertexNormals();
+    const spots=[],span=Math.PI*2-2*gap;
+    for(let row=0;row<4;row++){
+      let a=center+gap+rand()*.01;const end=center+gap+span;
+      while(a<end){
+        const top=row===3,w=top?.13+rand()*.05:.24+rand()*.20,h=top?.19+rand()*.06:.145;
+        a+=w/radius;if(a>end)break;
+        spots.push([a,row,w,h]);a+=w/radius*.94;
+      }
+    }
+    const mesh=new THREE.InstancedMesh(geo,clayMaterial({roughness:.95},1.6),spots.length),o=new THREE.Object3D(),c=new THREE.Color();
+    spots.forEach(([a,row,w,h],i)=>{
+      const top=row===3;
+      o.position.set(Math.sin(a)*radius+(rand()-.5)*.05,top?.93:.13+row*.265,Math.cos(a)*radius+(rand()-.5)*.05);
+      o.rotation.set((rand()-.5)*.14,a+(rand()-.5)*.14,top?(rand()-.5)*.4:(rand()-.5)*.13);
+      o.scale.set(w,h,(top?.17:.25)+rand()*.05);o.updateMatrix();mesh.setMatrixAt(i,o.matrix);
+      const t=rand();mesh.setColorAt(i,c.setHSL(.095+t*.03,.10+rand()*.10,.43+rand()*.20));
+    });
+    // 牆心:石頭縫隙後面是深色的土,不會看到海
+    const core=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,.86,160,1,true,center+gap,span),new THREE.MeshStandardMaterial({color:0x4d453b,roughness:1,side:THREE.DoubleSide}));
+    core.position.y=.43;mesh.add(core);
+    mesh.castShadow=mesh.receiveShadow=true;return mesh;
+  }
+  // 草叢:牆腳與草地上一撮撮的植絨草。ok(x,z) 決定哪裡可以長
+  function tufts(radius,ok){
+    const g=new THREE.BufferGeometry(),P=[],N=[];
+    for(let i=0;i<7;i++){const a=i*2.4,x=Math.cos(a)*.07,z=Math.sin(a)*.07,b=a+1.57,w=.026,h=.13+.06*((i*5)%3);
+      P.push(x+Math.cos(b)*w,0,z+Math.sin(b)*w,x-Math.cos(b)*w,0,z-Math.sin(b)*w,x*2.6,h,z*2.6);for(let k=0;k<3;k++)N.push(0,1,0);}
+    g.setAttribute("position",new THREE.Float32BufferAttribute(P,3));g.setAttribute("normal",new THREE.Float32BufferAttribute(N,3));
+    g.setIndex(Array.from({length:7},(_,i)=>[i*3,i*3+1,i*3+2,i*3+1,i*3,i*3+2]).flat());    // 兩面都畫,而且都朝上受光,才不會一半是黑的
+    const list=[];
+    for(let i=0;i<16000&&list.length<7500;i++){
+      const edge=i%3===0,a=rand()*6.283,r=edge?radius-1.35-rand()*rand()*1.6:Math.sqrt(rand())*(radius-1.6),x=Math.sin(a)*r,z=Math.cos(a)*r;
+      if(ok(x,z))list.push([x,z,edge?1.25:.62+rand()*.4]);
+    }
+    const mesh=new THREE.InstancedMesh(g,new THREE.MeshStandardMaterial({roughness:1}),list.length),o=new THREE.Object3D(),c=new THREE.Color();
+    list.forEach(([x,z,s],i)=>{o.position.set(x,.03,z);o.rotation.y=rand()*6;o.scale.set(s*1.2,s,s*1.2);o.updateMatrix();mesh.setMatrixAt(i,o.matrix);mesh.setColorAt(i,c.setHSL(.225+rand()*.045,.44+rand()*.12,.27+rand()*.12));});
+    mesh.receiveShadow=true;mesh.raycast=()=>{};return mesh;
+  }
+  // 石砌牆面的貼圖(馬廄):灰褐色的石頭、深色的縫
+  function masonry(c,w,h){
+    c.fillStyle="#5d544a";c.fillRect(0,0,w,h);
+    for(let y=0,row=0;y<h;row++){
+      const rh=25+rand()*11;
+      for(let x=-rand()*40;x<w;){
+        const rw=34+rand()*46,l=50+rand()*24,s=6+rand()*9;
+        c.fillStyle=`hsl(${32+rand()*12} ${s}% ${l*.86}%)`;c.beginPath();c.roundRect(x+2,y+2,rw-4,rh-4,8);c.fill();
+        c.fillStyle=`hsl(${36+rand()*8} ${s}% ${l}%)`;c.beginPath();c.roundRect(x+4,y+3,rw-9,rh-10,7);c.fill();
+        for(let k=0;k<7;k++){c.fillStyle=k%2?"rgba(255,250,235,.16)":"rgba(50,42,34,.14)";c.beginPath();c.ellipse(x+6+rand()*(rw-12),y+5+rand()*(rh-10),2+rand()*5,1+rand()*3,rand()*3,0,7);c.fill();}
+        x+=rw;
+      }
+      y+=rh;
+    }
+  }
+  // 讓佈景裡原本的東西也像上了漆的模型:有貼圖的加上凹凸,顏色收成自然一點
+  function dress(root,keep=false){
+    const seen=new Set();
+    root.traverse(o=>{
+      if(!o.isMesh)return;
+      for(const m of [].concat(o.material)){
+        if(seen.has(m)||!m.isMeshStandardMaterial||m.vertexColors||m.customProgramCacheKey().startsWith("clay")||m.customProgramCacheKey().startsWith("wool"))continue;
+        seen.add(m);
+        if(m.map){if(!m.bumpMap){m.bumpMap=m.map;m.bumpScale=2.2;}m.roughness=Math.max(m.roughness,.75);}
+        else if(m.metalness<.3&&!m.transparent){
+          if(!keep){const hsl={};m.color.getHSL(hsl);m.color.setHSL(hsl.h,hsl.s*.80,hsl.l*.94);}
+          const worn=clayMaterial({},.7);m.onBeforeCompile=worn.onBeforeCompile;m.customProgramCacheKey=worn.customProgramCacheKey;
+        }
+        m.needsUpdate=true;
+      }
+    });
+  }
+  function step(){wind.value=tick()/12%1000;boil.value=Math.floor(performance.now()/250)%3;}
+  return {puppet,hen,tree,stoneWall,tufts,masonry,dress,eyeball,step,noise};
+}

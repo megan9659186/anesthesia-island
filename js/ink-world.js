@@ -1,5 +1,5 @@
 /* 深度與角色遮罩讓墨線在全景和近景上有不同層次。 */
-function createInkWorld(THREE,renderer,bright){
+function createInkWorld(THREE,renderer,bright,paper=null){
   const buffer=new THREE.WebGLRenderTarget(1,1,{
     minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,depthBuffer:true
   });
@@ -15,7 +15,7 @@ function createInkWorld(THREE,renderer,bright){
     painting:{value:buffer.texture},depthMap:{value:buffer.depthTexture},
     reserveMap:{value:reserved.texture},
     pixel:{value:new THREE.Vector2(1,1)},projection:{value:new THREE.Vector4()},
-    close:{value:0},focusDepth:{value:30}
+    close:{value:0},focusDepth:{value:30},unproject:{value:new THREE.Matrix4()}
   };
 
   function mark(object,group=null){
@@ -62,7 +62,7 @@ function createInkWorld(THREE,renderer,bright){
       varying vec2 point;
       void main(){point=uv;gl_Position=vec4(position.xy,0.,1.);}
     `,
-    fragmentShader:`
+    fragmentShader:paper?paper.fragment:`
       uniform sampler2D painting,depthMap,reserveMap;
       uniform vec2 pixel;
       uniform float close,focusDepth;
@@ -148,7 +148,7 @@ function createInkWorld(THREE,renderer,bright){
   return {
     protect:object=>mark(object),
     subject:(object,group)=>mark(object,group),
-    render(scene,camera,orbitTarget,subject){
+    render(scene,camera,orbitTarget,subject,companion=null){
       const distance=camera.position.distanceTo(orbitTarget);
       uniforms.close.value=1-THREE.MathUtils.smoothstep(distance,13,34);
       uniforms.focusDepth.value=distance;
@@ -163,12 +163,17 @@ function createInkWorld(THREE,renderer,bright){
       uniforms.projection.value.set(m[10],m[14],m[11],m[15]);
       renderer.setRenderTarget(buffer);
       renderer.render(scene,camera);
+      if(paper){
+        uniforms.unproject.value.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse);
+        renderer.setRenderTarget(null);renderer.render(pass,view);
+        return;
+      }
 
       for(const [object,proxy] of protectedObjects){
         let current=object;
         while(current&&current.visible&&current!==scene)current=current.parent;
         const group=proxy.userData.focusGroup;
-        proxy.visible=current===scene&&(!group||(group===subject&&uniforms.close.value>.01));
+        proxy.visible=current===scene&&(!group||((group===subject||group===companion)&&uniforms.close.value>.01));
         if(!proxy.visible)continue;
         proxy.matrix.copy(object.matrixWorld);
         proxy.matrixWorldNeedsUpdate=true;
