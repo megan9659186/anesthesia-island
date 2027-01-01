@@ -237,7 +237,7 @@ function createClayIsle(THREE,set,RoundedBox){
     return g;
   }
   function soften(g,world){
-    const q=g.parameters,t=g.type;if(!q)return null;
+    const q=g.parameters,t=g.type;if(!q||g instanceof RoundedBox)return null;      // 本來就有圓角的方塊,parameters 永遠寫 1×1×1,不能拿來重做
     if(t==="BoxGeometry"){
       const {width:w,height:h,depth:d}=q,least=Math.min(w,h,d);if(Math.max(w,h,d)*world<.22||least<=0)return null;
       const r=Math.min(least*.42,.16/world);
@@ -263,7 +263,7 @@ function createClayIsle(THREE,set,RoundedBox){
           if(n){
             g.computeBoundingBox();g.boundingBox.getCenter(mid);n.computeBoundingBox();n.boundingBox.getSize(dim);
             g.boundingBox.getSize(scaleOf);
-            const near=Math.abs(dim.x-scaleOf.x)<.3*scaleOf.x&&Math.abs(dim.y-scaleOf.y)<.3*scaleOf.y;          // 做好之後又轉過、縮放過的零件不換
+            const near=Math.abs(dim.x-scaleOf.x)<.3*scaleOf.x&&Math.abs(dim.y-scaleOf.y)<.3*scaleOf.y&&Math.abs(dim.z-scaleOf.z)<.3*scaleOf.z;          // 做好之後又轉過、縮放過的零件不換
             if(near||g.type.startsWith("Ico")||g.type.startsWith("Dod")||g.type.startsWith("Oct")){
               let use=n;if(mid.length()>1e-3){use=n.clone();const c=n.boundingBox.getCenter(V(0,0,0));use.translate(mid.x-c.x,mid.y-c.y,mid.z-c.z);}
               use.parameters=g.parameters;use.userData.molded=true;o.geometry=use;

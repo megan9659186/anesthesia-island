@@ -217,20 +217,20 @@ function createStyleKit(THREE,kind){
       color=mix(color,color*vec3(.24,.22,.36),o*.88);
       gl_FragColor=vec4(clamp(color,0.,1.),1.);
     }`;
-  // 定格黏土偶:立體感和影子都是真的燈光,這裡只負責「攝影機」——小模型的淺景深、接觸陰影、暖色底片
+  // 定格黏土偶:立體感和影子都是真的燈光,這裡只負責「攝影機」——遠景柔化、接觸陰影、暖色底片
   mains.stopmotion=`
     uniform float focusDepth;
-    float blurOf(float d){float near=focusDepth*.62,far=focusDepth*1.45;
-      return d<focusDepth?smoothstep(focusDepth*.80,near*.45,d)*.8:smoothstep(far,focusDepth*4.2,d);}
+    // 島上的東西不論遠近都要清楚,只有很遠的海面、山和天空柔一點點(以前近的東西也會虛化,鏡頭拉近時小麻會糊掉)
+    float blurOf(float d){return smoothstep(focusDepth+60.,focusDepth+230.,d);}
     void main(){
       float z0=zAt(point),d0=away(z0),c0=z0>.99999?1.:blurOf(d0);
       vec3 w=place(point,z0);float size=length(place(point+vec2(pixel.x,0.),z0)-w);
       float slope=(away(min(1.,z0+.0001))-away(max(0.,z0-.0001)))/(min(1.,z0+.0001)-max(0.,z0-.0001));
-      float reach=.0075/pixel.y*(.35+.65*smoothstep(60.,14.,focusDepth));
+      float reach=.0028/pixel.y;
       vec3 sum=texture2D(painting,point).rgb;float total=1.;
       float turn=cutHash(vec3(point/pixel,1.))*6.283;
-      for(int i=1;i<=22;i++){
-        float r=sqrt(float(i)/22.),a=float(i)*2.39996+turn;
+      for(int i=1;i<=12;i++){
+        float r=sqrt(float(i)/12.),a=float(i)*2.39996+turn;
         vec2 at=point+vec2(cos(a),sin(a))*r*reach*pixel;
         float z=zAt(at),d=away(z),c=z>.99999?1.:blurOf(d);
         float spread=d>d0?min(c,c0):c;                     // 清楚的主角不會暈到模糊的背景上

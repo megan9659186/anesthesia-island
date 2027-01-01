@@ -1,6 +1,6 @@
 /* 牧場以水彩網格繪製大動物，Canvas 負責小動物圖層。騎馬的小麻是 island.js 裡原本的 3D 小麻,不另外畫。 */
-function createRanchAnimalBuilders(THREE,inkWorld,flat=false) {
-  const paintedArt=createPaintedRanchArt(THREE,inkWorld.subject,flat);
+function createRanchAnimalBuilders(THREE,inkWorld,flat=false,clay=false) {
+  const paintedArt=createPaintedRanchArt(THREE,inkWorld.subject,flat,clay);
   const ink="#35231a", thin="#754c34";
   const outline=3.1;
   const path=(c,d,fill,stroke=ink,width=outline)=>{

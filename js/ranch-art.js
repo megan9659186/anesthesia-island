@@ -1,5 +1,5 @@
 /* 把全身水彩插畫貼到可彎曲的平面網格。座標從圖稿左上角起算。 */
-function createPaintedRanchArt(THREE,subject,flat=false){
+function createPaintedRanchArt(THREE,subject,flat=false,clay=false){
   const images=new Map();
   const cameraQ=new THREE.Quaternion();
   const forwardQ=new THREE.Quaternion();
@@ -19,6 +19,7 @@ function createPaintedRanchArt(THREE,subject,flat=false){
   function source(kind){
     if(!images.has(kind)){
       const asset={ready:false,picking:null};
+      if(clay){asset.texture=new THREE.Texture();images.set(kind,asset);return asset;}      // 黏土偶會換掉整張水彩圖,不用下載
       asset.texture=new THREE.TextureLoader().load(`img/ranch/${kind}.webp`,texture=>{
         asset.aspect=texture.image.width/texture.image.height;
         const mask=document.createElement("canvas");

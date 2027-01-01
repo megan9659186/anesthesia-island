@@ -2,10 +2,20 @@
 // 以一般 <script> 載入（包在 async 函式裡），雙擊 index.html 直接開也能跑。
 (async () => {
 "use strict";
+/* 網站版本:每次更新網站,這個數字和 index.html 裡所有的 ?v= 一起加 1。
+   瀏覽器若拿暫存的舊首頁配新程式,兩個數字會對不起來(以前會變成 3D 開不了):停用離線暫存、換一個網址重抓首頁;每次開啟最多重抓一次,遊戲紀錄不受影響。 */
+const BUILD=2;
+{ const got=+(/[?&]v=(\d+)/.exec(document.currentScript&&document.currentScript.src||"")||[])[1]||0, u=new URL(location.href), again=u.searchParams.has("fresh");
+  if(again){ u.searchParams.delete("fresh"); try{ history.replaceState(null,"",u); }catch(e){} fetch(u,{cache:"reload"}).catch(()=>{}); }      // 順便把暫存的舊首頁換掉,下次就不用再重抓
+  else if(got!==BUILD&&navigator.onLine&&location.protocol.startsWith("http")){
+    try{ if("serviceWorker" in navigator) for(const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); }catch(e){}
+    u.searchParams.set("fresh",BUILD); location.replace(u); return; } }
 const bright=new URLSearchParams(location.search).get("style")!=="watercolor";
 const styleAsk=new URLSearchParams(location.search).get("style"), styleKind=["classic","watercolor"].includes(styleAsk)?null:STYLE_KINDS.find(k=>k===styleAsk)||"stopmotion";   // 預設是定格黏土偶;?style=classic 是原本的畫風,其他試做的畫風見 js/styles.js
 const D = window.ISLAND_DATA;
-const QB = window.ISLAND_QBANK;
+const QB = () => window.ISLAND_QBANK||{};      // 題庫檔最大,島建好之後才載入(index.html 裡標成 text/later),要用的時候再讀
+let qbankJob=null;
+const qbankLoad=()=>window.ISLAND_QBANK?Promise.resolve():qbankJob=qbankJob||new Promise(ok=>{ const s=document.createElement("script"); s.src="data/qbank.js"; s.onload=ok; s.onerror=()=>{ qbankJob=null; ok(); }; document.head.append(s); });
 const SYS = D.sys, T = D.topics, L = D.links;
 const ISLAND_DEF=[{k:1,name:"評估給藥島",short:"評估・給藥",ic:"💉",sids:["preop","pharm","monitor","equip","pos"]},
   {k:2,name:"器官系統島",short:"器官系統",ic:"🫀",sids:["resp","cv","neuro","gi","renal"]},
@@ -251,7 +261,7 @@ function wrongSave(){ try{ localStorage.setItem("island-wrong",JSON.stringify(WR
 function wrongAdd(k){ if(NET.role==="guest") return; const w=WRONG[k]; WRONG[k]={t:w?w.t:Date.now(),n:(w?w.n:0)+1}; wrongSave(); if(!w) setTimeout(()=>toast("📕 這題收進錯題本了,之後再練一次"),300); }
 function wrongDel(k){ if(!WRONG[k]) return; delete WRONG[k]; wrongSave(); dailyHit("wrong"); setTimeout(()=>toast("📕 錯題本少一題,答對了!"),300); }
 function wrongBadge(){ const b=document.getElementById("wrongToggle"); if(!b) return; const n=Object.keys(WRONG).length; b.innerHTML=`📕 錯題本${n?` <span class="dbadge">${n}</span>`:""}`; }
-const wrongInfo=(k)=>{ if(k.startsWith("q:")){ const r=k.slice(2), q=QB[r]; if(!q) return null; const i=refInfo(r); return {k,kind:"q",r,tag:`${i.y} 年 ${i.full} 第 ${i.n} 題`,q:q.q}; }
+const wrongInfo=(k)=>{ if(k.startsWith("q:")){ const r=k.slice(2), q=QB()[r]; if(!q) return null; const i=refInfo(r); return {k,kind:"q",r,tag:`${i.y} 年 ${i.full} 第 ${i.n} 題`,q:q.q}; }
   const [sid,i]=k.slice(3).split(":"), sy=sysById[sid], q=sy&&sy.aiq[+i]; if(!q) return null; return {k,kind:"ai",key:sid+":"+i,tag:`AI 猜題 · ${sy.name}`,q:q.q}; };
 function openWrong(){ const m=document.createElement("div"); m.className="about colbook wrongbook";
   const draw=()=>{ const list=Object.entries(WRONG).sort((a,b)=>b[1].t-a[1].t).map(([k,v])=>({...wrongInfo(k),n:v.n})).filter(x=>x.k);
@@ -261,7 +271,7 @@ function openWrong(){ const m=document.createElement("div"); m.className="about 
     m.querySelector(".x").onclick=close;
     m.querySelectorAll("[data-w]").forEach(b=>b.onclick=()=>{ const x=wrongInfo(b.dataset.w); if(!x) return; close();
       if(x.kind==="q"){ const qs=list.filter(y=>y.kind==="q").map(y=>y.r); openQ(x.r,qs); } else openAIQ(x.key); }); };
-  const close=()=>m.remove(); m.onclick=e=>{ if(e.target===m) close(); }; draw(); document.body.appendChild(m); }
+  const close=()=>m.remove(); m.onclick=e=>{ if(e.target===m) close(); }; draw(); document.body.appendChild(m); if(!window.ISLAND_QBANK) qbankLoad().then(()=>{ if(m.isConnected) draw(); }); }
 // 單獨打開一題 AI 猜題(錯題本用)
 function openAIQ(key){ const [sid,i]=key.split(":"), sy=sysById[sid], q=sy&&sy.aiq[+i]; if(!q) return; const LAB="ABCD";
   const m=document.createElement("div"); m.className="modal";
@@ -876,7 +886,8 @@ window.addEventListener("beforeunload",()=>{ if(NET.role) netSend({t:"bye"}); })
 
 /* ---------- question modal ---------- */
 function openQ(r,list){
-  const q=QB[r]; if(!q) return; const i=refInfo(r); const LAB="ABCD";
+  if(!window.ISLAND_QBANK){ toast("📚 題庫還在載入,馬上就好"); openQ.want=r; qbankLoad().then(()=>openQ.want!==r?0:(openQ.want=null,window.ISLAND_QBANK)?openQ(r,list):toast("題庫載入失敗,請檢查網路後重新整理")); return; }
+  const q=QB()[r]; if(!q) return; const i=refInfo(r); const LAB="ABCD";
   const m=document.createElement("div"); m.className="modal";
   m.innerHTML=`<div class="mbox" role="dialog" aria-modal="true" aria-label="歷屆考題">
     <div class="mtop"><span class="mtag">${i.y} 年 · ${i.full} · 第 ${i.n} 題</span><button class="x" type="button" aria-label="關閉">✕</button></div>
@@ -1018,6 +1029,7 @@ function closeBook(){ if(!bookEl) return; bookEl.remove(); bookEl=null; document
 let world=null;
 try{ world = await buildWorld(); window.__world=world; try{ window.__pickFace(localStorage.getItem("island-face")||"auto",true); if(localStorage.getItem("island-gold")==="1"&&hasSkill("gold")) world.toggleGold(true); }catch(e){} }
 catch(err){ console.error(err); $("loading").textContent="這台裝置無法顯示 3D 島嶼,已切換到書目清單。"; setTimeout(()=>setView("list"),1200); }
+setTimeout(qbankLoad,1500);
 const startIsland=Number(new URLSearchParams(location.search).get("island"));
 if(world&&!location.hash&&Number.isInteger(startIsland)&&startIsland>0&&startIsland<ISLAND_DEF.length)world.goIsland(startIsland,true);
 const h0=location.hash;
@@ -1027,10 +1039,11 @@ else if(h0.startsWith("#d-") && sysById[h0.slice(3)] && world) world.goDistrict(
 else if(h0.startsWith("#o-") && sysById[h0.slice(3)]){ if(world) world.goDistrict(h0.slice(3),"ov-"+h0.slice(3),true); else openOverview(h0.slice(3)); }
 
 async function buildWorld(){
+  const fontsIn=(async()=>{ await window.fontCss; await Promise.all([document.fonts.load('400 40px "Huninn"'),document.fonts.load('700 40px "Noto Sans TC"'),document.fonts.load('700 40px "Noto Serif TC"')]); })().catch(()=>{}), fontWait=new Promise(r=>setTimeout(r,2500));   // 字型和 three.js 同時下載,最多等 2.5 秒
   const THREE = await import("three");
   const {OrbitControls} = await import("../three/examples/jsm/controls/OrbitControls.js");
   const {RoundedBoxGeometry} = await import("../three/examples/jsm/geometries/RoundedBoxGeometry.js");
-  try{ await Promise.race([Promise.all([document.fonts.load('400 40px "Huninn"'),document.fonts.load('700 40px "Noto Sans TC"'),document.fonts.load('700 40px "Noto Serif TC"')]), new Promise(r=>setTimeout(r,2500))]); }catch(e){}
+  await Promise.race([fontsIn,fontWait]);
 
   const stage=$("stage");
   const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
@@ -2680,7 +2693,7 @@ async function buildWorld(){
     const S=1.42; g.scale.setScalar(S); const home=new THREE.Vector3(6.4,TOP,5.2); g.position.copy(home); g.rotation.y=-2.3;
     shadowy(g); scene.add(g); return {g,wheels,S}; })();
   OR.addChairs(STOOL.g);   // 手術室裡給外科醫師與巡迴護理師休息的黑色椅子
-  const illustratedAnimals=createRanchAnimalBuilders(THREE,inkWorld,!!styleKind);
+  const illustratedAnimals=createRanchAnimalBuilders(THREE,inkWorld,!!styleKind,!!claySet);
   if(claySet){ for(const kind of ["horse","pinto","grey","cow","donkey","sheep","rabbit","collie"]){ const plain=illustratedAnimals[kind]; illustratedAnimals[kind]=color=>claySet.puppet(plain(color),kind,color); } illustratedAnimals.hen=color=>claySet.hen(color); for(const k of ["pet","gull","swimmer","insect","bee","catchArt"]) illustratedAnimals[k]=clayIsle[k]; }
   const seaAnimals=[];
   function faceIllustration(animal,dx,dz,pose=0,pitch=0,detail=0){
@@ -4416,6 +4429,10 @@ async function buildWorld(){
       for(const B of BLD) if(B.wallPush(p,prev)) moved=true;
       if(!moved) break; }
     return p; }
+  // 直接放到某個位置(不是走過去)時用:拖拉機這類長方形的東西,圓形範圍沒包到的角落也要讓開
+  function clearOf(p){ footprintAt??=buildFootprints(); if(!footprintAt(p.x,p.z,null,.02)) return p;
+    for(let r=.2;r<5;r+=.2) for(let k=0;k<16;k++){ const x=p.x+Math.cos(k*.3927)*r, z=p.z+Math.sin(k*.3927)*r; if(!footprintAt(x,z,null,.02)&&freeAt(x,z)){ p.x=x; p.z=z; return p; } }
+    return p; }
   // 這個位置是不是卡在東西或牆裡
   function jammed(p,skip){ const RM=ISL[3].room, inRoom=!!(RM&&RM.inside(p)); return OBST().some(ob=>!(ob.room&&!inRoom)&&ob.r>.5&&!obOff(ob,p)&&!skipOb(ob,skip,p)&&Math.hypot(p.x-ob.c.x,p.z-ob.c.z)<ob.r-.4)||!!(RM&&RM.inWallBand(p))||BLD.some(B=>B.band(p)); }
   // 自動檢查(tools/collision-check.js 用):這一格畫面有沒有人卡進障礙物或牆裡
@@ -4475,7 +4492,7 @@ async function buildWorld(){
   function jumpTo(sid,bookId){ if(orLocked()){ lockMsg(); return; } if(OFF) jumpOffDuty(); fishEnd(); releaseIV(); if(bookEl) closeBook(); poof(nurse.position); inHut=false;
     goDistrict(sid,bookId,true,600); poof(nurse.position); }
   function goDistrict(sid,bookId,instant,openDelay){ if(orLocked()){ lockMsg(); return; } rideEnd(); fishEnd();
-    if(!D3[sid]) return; releaseIV(); if(focus===sid && mode==="district" && !bookId && !instant) return; closeShelfBooks(); pendingBook=bookId||null;
+    if(!D3[sid]) return; ensureShelf(sid); releaseIV(); if(focus===sid && mode==="district" && !bookId && !instant) return; closeShelfBooks(); pendingBook=bookId||null;
     focus=sid; target=sid; setHud();
     const d=D3[sid]; viewIsl=d.isl; const u=d.u.clone(); const perp=new THREE.Vector3(-u.z,0,u.x);
     const narrow=stage.clientWidth/stage.clientHeight<1; const stand=narrow? d.c.clone().addScaledVector(u,-4.6).addScaledVector(perp,3.3) : d.c.clone().addScaledVector(u,-2.6).addScaledVector(perp,4.9); stand.y=0; freeSpot(stand);
@@ -4586,7 +4603,7 @@ async function buildWorld(){
     // 換到小麻那座島上:落在小麻附近的空地
     function hopTo(){ const np=nurse.position, pp=P.g.position; poof(pp.clone()); const b=new THREE.Vector3(0,0,-1.8).applyQuaternion(nurse.quaternion); pp.set(np.x+b.x,0,np.z+b.z); freeSpot(pp); pp.y=groundY(pp.x,pp.z); poof(pp.clone()); P.job=null; P.wp=null; P.stuck=0; }
     const _q={x:0,z:0}, _pv={x:0,z:0};
-    function tick(dt,tt){ if(P.pending){ const c=P.pending; P.pending=null; try{ set(c); }catch(e){ console.warn(e); } } const g=P.g; if(!g) return; const np=nurse.position, pp=g.position, RM=ISL[3].room;
+    function tick(dt,tt){ if(P.pending){ const c=P.pending; P.pending=null; try{ set(c); }catch(e){ console.warn(e); } } const g=P.g; if(!g) return; const np=nurse.position, pp=g.position, RM=ISL[3].room, px=pp.x, pz=pp.z;
       const inS=inSuite(), NI=islandAt(np), sameI=islandAt(pp)===NI;
       // 寵物永遠待在小麻那座島:小麻換島(走過橋、瞬間移動)停下來後,寵物咻一下過去;自己不會跑去別的島
       if(!sameI){ if(!walk) hopTo(); return; }
@@ -4609,6 +4626,8 @@ async function buildWorld(){
         // 被東西擋住太久:咻一下到小麻身邊
         if(P.stuck>2.5){ P.stuck=0; P.job=null; P.wp=null; } }   // 被東西擋住:換一個地方走
       else { let df=(P.look??(P.look=Math.random()*6.28))-g.rotation.y; if(Math.random()<dt*.3) P.look=Math.random()*6.28; while(df>Math.PI) df-=2*Math.PI; while(df<-Math.PI) df+=2*Math.PI; g.rotation.y+=df*Math.min(1,dt*3); P.ph*=.9; }
+      // 讓開小麻、或剛撿完角落的東西時,可能被擠進障礙物:退回原位;原位也不行就到旁邊的空地
+      { const sk=P.job?[P.job.o.position]:[]; if(jammed(pp,sk)){ pp.x=px; pp.z=pz; P.stuck+=dt; if(jammed(pp,sk)){ const f=freeSpot({x:px,z:pz}); if(!jammed(f,sk)){ pp.x=f.x; pp.z=f.z; } } } }
       P.hop=Math.max(0,P.hop-dt); const body=g.userData.body; body.position.y=Math.abs(Math.sin(P.ph))*.12+Math.sin(P.hop/.6*Math.PI)*.5; body.rotation.z=Math.sin(P.ph)*.06;
       const side=Math.sin(g.rotation.y)*(camera.position.z-pp.z)-Math.cos(g.rotation.y)*(camera.position.x-pp.x);
       body.userData.paint(side,moving?Math.sin(P.ph):Math.sin(tt*2)*.24);
@@ -4655,7 +4674,7 @@ async function buildWorld(){
   function rideEnd(){ if(!MOUNT) return; const A=MOUNT.A, ud=nurse.userData; A.ride=false; A.ob.r=MOUNT.r; A.t=null; MOUNT=null; setTools(true);
     if(walk&&!walk.push){ walk=null; mode="idle"; }
     const fw=_rf.set(0,0,1).applyQuaternion(nurse.quaternion), p=new THREE.Vector3(nurse.position.x+fw.z*2.3,0,nurse.position.z-fw.x*2.3);
-    if(FARM&&islandAt(nurse.position)===FARM.I&&!bldWithin(p)){ freeSpot(p); nurse.position.set(p.x,groundY(p.x,p.z),p.z); }   // 從馬背跳下來,站到馬旁邊
+    if(FARM&&islandAt(nurse.position)===FARM.I&&!bldWithin(p)){ freeSpot(p); clearOf(p); nurse.position.set(p.x,groundY(p.x,p.z),p.z); }   // 從馬背跳下來,站到馬旁邊
     else { poof(A.g.position.clone()); const q=FARM.PC; A.g.position.set(q.x+(Math.random()-.5)*3,TOP,q.z+(Math.random()-.5)*3); poof(A.g.position.clone()); }   // 在別的島下馬:栗子咻一下回牧場
     FARM.settle(); ud.body.position.y=0; ud.body.rotation.set(0,0,0); ud.legs.forEach(l=>l.rotation.set(0,0,0)); ud.armR.sh.rotation.set(-.95,0,.12); ud.armR.fore.rotation.x=-.75; ud.armL.sh.rotation.set(-.85,0,-.12); ud.armL.fore.rotation.x=-.85; faceCamera=true; }
   // 每一格:馬跟著小麻(小麻坐在馬鞍上),跑起來四條腿交替、身體上下起伏
@@ -5347,7 +5366,8 @@ async function buildWorld(){
     const u=d.u.clone(); shelf.position.copy(d.c).addScaledVector(u,1.0); shelf.position.y=TOP+PH; shelf.rotation.y=Math.atan2(-u.x,-u.z);
     shelf.userData.shelf=sid; shadowy(shelf); scene.add(shelf); d.shelf=shelf; d.rise=0; d.baseY=shelf.position.y; d.sinkBy=BASE+H+1.9; shelf.position.y=d.baseY-d.sinkBy; shelf.visible=false;
   }
-  for(const sid of Object.keys(D3)) buildShelf(sid);
+  // 28 個書櫃的書背都要現畫,很花時間:第一次走到那一區才做
+  function ensureShelf(sid){ const d=D3[sid]; if(!d||d.shelf) return; buildShelf(sid); if(clayIsle) clayIsle.mold(d.shelf); d.shelf.traverse(m=>{ if(m.isMesh&&m.castShadow&&tinyMesh(m)) m.castShadow=false; }); }
   function openFromShelf(id){ if(id&&id.startsWith("ov-")){ const sd=id.slice(3); if(focus!==sd){ goDistrict(sd,id); return; } openId=id; openOverview(sd); return; } const t=byId[id]; if(!t) return; if(focus!==t.sys){ goDistrict(t.sys,id); return; } pickBook(id); openBook(id); }
   function pickBook(id){ if(id&&id.startsWith("ov-")){ openId=id; return; } const t=byId[id]; const d=D3[t&&t.sys]; if(!d||!d.books[id]) { openId=id; return; } openId=id; }
   function closeShelfBooks(){ openId=null; }
@@ -5729,7 +5749,8 @@ async function buildWorld(){
   if(clayIsle){
     for(const I of ISL){ if(I.farm) continue; const W=(x,z)=>[I.c.x+x,I.c.z+z], hub=I.i===0?7.9:I.i===6?5:I.room||I.store||I.i===2?0:5.9;
       const lanes=PLACE.filter(d=>d.I===I&&I.dring), ends=BRIDGES.filter(b=>b.i===I.i||b.j===I.i).map(b=>b.i===I.i?b.a:b.b);
-      const ok=(x,z)=>{ const [u,v]=W(x,z); return Math.hypot(x,z)>hub&&!lanes.some(d=>segDist(u,v,{a:I.c,b:d.c})<1.35)&&!ends.some(p=>segDist(u,v,{a:I.c,b:p})<1.75)
+      const planks=(x,z)=>{ const r=Math.hypot(x,z), t=Math.atan2(-z,x)*180/Math.PI; return I.store&&r<15.9&&t>-163&&t<13; };      // 超市門前的木平台上不長花草
+      const ok=(x,z)=>{ const [u,v]=W(x,z); return Math.hypot(x,z)>hub&&!planks(x,z)&&!lanes.some(d=>segDist(u,v,{a:I.c,b:d.c})<1.35)&&!ends.some(p=>segDist(u,v,{a:I.c,b:p})<1.75)
         &&!lanes.concat(PLACE.filter(d=>d.I===I)).some(d=>Math.hypot(d.c.x-u,d.c.z-v)<PR+.45)&&!(I.room&&I.room.near(u,v))&&!OBS.some(o=>Math.hypot(o.c.x-u,o.c.z-v)<o.r*(o.shell?1:.72)); };
       const g=clayIsle.garden(I.R,ok,(x,z)=>{ const [u,v]=W(x,z); return !ends.some(p=>segDist(u,v,{a:I.c,b:p})<1.9)&&!OBS.some(o=>Math.hypot(o.c.x-u,o.c.z-v)<o.r); });
       g.position.set(I.c.x,TOP,I.c.z); scene.add(g); CLAYED.add(g); }

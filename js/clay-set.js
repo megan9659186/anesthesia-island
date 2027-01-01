@@ -50,63 +50,80 @@ function createClaySet(THREE){
   /* ---------- 黏土塊融合:每一塊是兩端粗細可以不同的圓柱(a、b、ra、rb),k 是融合的圓滑程度 ----------
      w 讓左右變寬或變窄;paint 只上色(raise 讓它像一片貼上去的黏土,fur 讓那一塊長毛);cut 是壓一個凹洞;clip 只留 z 在兩個數字之間的部分。 */
   const hue=c=>new THREE.Color(c);
-  function prepare(list){
+  function prepare(list){       // 每一塊都寫成一模一樣的欄位,瀏覽器算起來才快
     return list.map(p=>{
-      const a=p.a,b=p.b||p.a,ra=p.r,rb=p.r2??p.r,ab=[b[0]-a[0],b[1]-a[1],b[2]-a[2]];
-      return {...p,a,ab,len:ab[0]*ab[0]+ab[1]*ab[1]+ab[2]*ab[2]||1e-6,ra,rb,w:p.w||1,k:p.k??.12,hue:hue(p.c??0xffffff)};
+      const a=p.a,b=p.b||p.a,ra=p.r,rb=p.r2??p.r,w=p.w||1,ab=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],ax=ab[0]/w,len=ax*ax+ab[1]*ab[1]+ab[2]*ab[2]||1e-6;
+      return {a,ab,ra,rb,w,k:p.k??.12,hue:hue(p.c??0xffffff),cut:!!p.cut,paint:!!p.paint,raise:p.raise||0,sharp:p.sharp||0,fur:p.fur,near:0,
+        x0:a[0],y0:a[1],z0:a[2],ax,ay:ab[1],az:ab[2],len,dr:rb-ra,thin:Math.min(1,w),z1:p.clip?p.clip[0]:-Infinity,z2:p.clip?p.clip[1]:Infinity,above:p.above??-Infinity,
+        steep:len>1e-5?1+Math.abs(rb-ra)/Math.sqrt(len):1};       // steep:走一步,距離最多變化幾步
     });
   }
   function reach(p,x,y,z){
-    const px=(x-p.a[0])/p.w,py=y-p.a[1],pz=z-p.a[2],ax=p.ab[0]/p.w;
-    const t=Math.max(0,Math.min(1,(px*ax+py*p.ab[1]+pz*p.ab[2])/(ax*ax+p.ab[1]*p.ab[1]+p.ab[2]*p.ab[2]||1e-6)));
-    const dx=px-ax*t,dy=py-p.ab[1]*t,dz=pz-p.ab[2]*t;
-    let d=(Math.sqrt(dx*dx+dy*dy+dz*dz)-(p.ra+(p.rb-p.ra)*t))*Math.min(1,p.w);
-    if(p.clip)d=Math.max(d,p.clip[0]-z,z-p.clip[1]);
-    if(p.above!==undefined)d=Math.max(d,p.above-y);
-    return d;
+    const px=(x-p.x0)/p.w,py=y-p.y0,pz=z-p.z0;
+    const t=Math.max(0,Math.min(1,(px*p.ax+py*p.ay+pz*p.az)/p.len));
+    const dx=px-p.ax*t,dy=py-p.ay*t,dz=pz-p.az*t;
+    return Math.max((Math.sqrt(dx*dx+dy*dy+dz*dz)-(p.ra+p.dr*t))*p.thin,p.z1-z,z-p.z2,p.above-y);
   }
   const wobble=(p,x,y,z)=>.07*p.ra*(Math.sin(x*3.6/p.ra+y*5)+Math.sin(z*8+y*7));    // 斑塊的邊緣不要太圓
+  function blend(solid,cuts,slabs,x,y,z){
+    let d=1e3;
+    for(let i=0;i<solid.length;i++){const p=solid[i],e=reach(p,x,y,z),h=Math.max(0,1-Math.abs(d-e)/p.k);d=Math.min(d,e)-h*h*p.k*.25;}
+    for(let i=0;i<cuts.length;i++){const p=cuts[i],e=-reach(p,x,y,z),h=Math.max(0,1-Math.abs(d-e)/p.k);d=Math.max(d,e)+h*h*p.k*.25;}
+    if(d<.2&&d>-.2)for(let i=0;i<slabs.length;i++){const p=slabs[i],e=reach(p,x,y,z);if(e<.03+.14*p.ra)d-=p.raise*(1-THREE.MathUtils.smoothstep(e+wobble(p,x,y,z),-.05,.03));}
+    return d;
+  }
   function shape(list){
     const all=prepare(list),solid=all.filter(p=>!p.paint&&!p.cut),cuts=all.filter(p=>p.cut),paints=all.filter(p=>p.paint),slabs=paints.filter(p=>p.raise);
-    const field=(x,y,z)=>{
-      let d=1e3;
-      for(const p of solid){const e=reach(p,x,y,z),h=Math.max(0,1-Math.abs(d-e)/p.k);d=Math.min(d,e)-h*h*p.k*.25;}
-      for(const p of cuts){const e=-reach(p,x,y,z),h=Math.max(0,1-Math.abs(d-e)/p.k);d=Math.max(d,e)+h*h*p.k*.25;}
-      if(d<.2&&d>-.2)for(const p of slabs){const e=reach(p,x,y,z);if(e<.03+.14*p.ra)d-=p.raise*(1-THREE.MathUtils.smoothstep(e+wobble(p,x,y,z),-.05,.03));}
-      return d;
-    };
-    return {solid,cuts,paints,field};
+    return {solid,cuts,paints,slabs,field:(x,y,z)=>blend(solid,cuts,slabs,x,y,z)};
   }
   // coat:{length 毛長, comb 毛順的方向, bare 不長毛的圓球[[x,y,z,r]]};每一塊可以用 fur 指定自己的毛長
   function sculpt(list,res=44,coat=null){
-    const {solid,cuts,paints,field}=shape(list);
+    const {solid,cuts,paints,slabs}=shape(list);
     const lo=[1e3,1e3,1e3],hi=[-1e3,-1e3,-1e3];
     for(const p of solid)for(let i=0;i<3;i++)for(const [t,r] of [[0,p.ra],[1,p.rb]]){
       const v=p.a[i]+p.ab[i]*t,q=r*(i?1:p.w)+.06;lo[i]=Math.min(lo[i],v-q);hi[i]=Math.max(hi[i],v+q);
     }
     const cell=Math.max(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2])/res;
     const n=[0,1,2].map(i=>Math.ceil((hi[i]-lo[i])/cell)+3),[nx,ny,nz]=n,at=(x,y,z)=>x+nx*(y+ny*z);
-    const grid=new Float32Array(nx*ny*nz),ids=new Int32Array(nx*ny*nz).fill(-1),P=[],index=[];
+    const grid=new Float32Array(nx*ny*nz),ids=new Int32Array(nx*ny*nz).fill(-1),P=[],home=[],index=[];
     const X=i=>lo[0]+(i-1)*cell,Y=i=>lo[1]+(i-1)*cell,Z=i=>lo[2]+(i-1)*cell;
-    for(let z=0;z<nz;z++)for(let y=0;y<ny;y++)for(let x=0;x<nx;){
-      const d=field(X(x),Y(y),Z(z));let skip=Math.max(1,Math.floor((Math.abs(d)-.12)*.8/cell));     // 離表面還遠的格子不用一格一格算
-      while(skip--&&x<nx)grid[at(x++,y,z)]=d;
-    }
-    const corner=[[0,0,0],[1,0,0],[0,1,0],[1,1,0],[0,0,1],[1,0,1],[0,1,1],[1,1,1]];
-    const edges=[[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
-    for(let z=0;z<nz-1;z++)for(let y=0;y<ny-1;y++)for(let x=0;x<nx-1;x++){
-      const o=at(x,y,z),s=grid[o]<0;       // 八個角都在裡面或都在外面:沒有表面,不用算
-      if(s===(grid[o+1]<0)&&s===(grid[o+nx]<0)&&s===(grid[o+nx+1]<0)&&s===(grid[o+nx*ny]<0)&&s===(grid[o+nx*ny+1]<0)&&s===(grid[o+nx*ny+nx]<0)&&s===(grid[o+nx*ny+nx+1]<0))continue;
-      const f=corner.map(c=>grid[at(x+c[0],y+c[1],z+c[2])]);
-      let sx=0,sy=0,sz=0,m=0;
-      for(const [i,j] of edges)if((f[i]<0)!==(f[j]<0)){
-        const t=f[i]/(f[i]-f[j]);m++;
-        sx+=corner[i][0]+(corner[j][0]-corner[i][0])*t;sy+=corner[i][1]+(corner[j][1]-corner[i][1])*t;sz+=corner[i][2]+(corner[j][2]-corner[i][2])*t;
+    // 切成一小區一小區:整區都離表面很遠就不用算;靠近表面的區只留下碰得到的那幾塊黏土,形狀完全一樣但快很多
+    const B=5,bx=Math.ceil(nx/B),by=Math.ceil(ny/B),bz=Math.ceil(nz/B),areas=new Array(bx*by*bz).fill(null);
+    const steep=Math.max(...solid.map(p=>p.steep)),soft=2*Math.max(...solid.map(p=>p.k)),half=.8661*(B-1)*cell,wide=.8661*(B+5)*cell,clear=Math.max(.1,cell*3);
+    for(let k=0;k<bz;k++)for(let j=0;j<by;j++)for(let i=0;i<bx;i++){
+      const x=X(i*B+(B-1)/2),y=Y(j*B+(B-1)/2),z=Z(k*B+(B-1)/2),d=blend(solid,cuts,slabs,x,y,z);
+      if(Math.abs(d)-steep*half>clear*steep){
+        const x1=Math.min(nx,(i+1)*B),y1=Math.min(ny,(j+1)*B),z1=Math.min(nz,(k+1)*B);
+        for(let w=k*B;w<z1;w++)for(let v=j*B;v<y1;v++)grid.fill(d,at(i*B,v,w),at(x1-1,v,w)+1);
+        continue;
       }
-      if(m){ids[at(x,y,z)]=P.length/3;P.push(X(x+sx/m),Y(y+sy/m),Z(z+sz/m));}
+      let most=1e3,least=1e3;for(const p of solid){p.near=reach(p,x,y,z);most=Math.min(most,p.near+p.steep*wide);least=Math.min(least,p.near-p.steep*wide);}
+      areas[i+bx*(j+by*k)]={solid:solid.filter(p=>p.near-p.steep*wide<most+soft),cuts:cuts.filter(p=>p.k-(reach(p,x,y,z)-p.steep*wide)>least-soft),slabs:slabs.filter(p=>reach(p,x,y,z)-p.steep*wide<.03+.14*p.ra)};
+    }
+    const areaAt=(x,y,z)=>areas[Math.floor(x/B)+bx*(Math.floor(y/B)+by*Math.floor(z/B))];
+    for(let z=0;z<nz;z++)for(let y=0;y<ny;y++)for(let x=0;x<nx;x+=B){
+      const q=areaAt(x,y,z);if(!q)continue;
+      for(let u=x;u<x+B&&u<nx;u++)grid[at(u,y,z)]=blend(q.solid,q.cuts,q.slabs,X(u),Y(y),Z(z));
+    }
+    const near=[0,1,nx,nx+1,nx*ny,nx*ny+1,nx*ny+nx,nx*ny+nx+1],f=new Float64Array(8);       // 一個小格的八個角(角的編號:x、y、z 各一個位元)
+    const edges=[[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
+    for(let z=0;z<nz-1;z++)for(let y=0;y<ny-1;y++)for(let left=0;left<nx-1;left+=B){
+      const q=areaAt(left,y,z);if(!q)continue;
+      for(let x=left;x<left+B&&x<nx-1;x++){
+        const o=at(x,y,z);let inside=0;for(let i=0;i<8;i++){f[i]=grid[o+near[i]];if(f[i]<0)inside++;}
+        if(!inside||inside===8)continue;       // 八個角都在裡面或都在外面:沒有表面
+        let sx=0,sy=0,sz=0,m=0;
+        for(let e=0;e<12;e++){
+          const i=edges[e][0],j=edges[e][1];if((f[i]<0)===(f[j]<0))continue;
+          const t=f[i]/(f[i]-f[j]);m++;
+          sx+=(i&1)+((j&1)-(i&1))*t;sy+=(i>>1&1)+((j>>1&1)-(i>>1&1))*t;sz+=(i>>2)+((j>>2)-(i>>2))*t;
+        }
+        ids[o]=P.length/3;P.push(X(x+sx/m),Y(y+sy/m),Z(z+sz/m));home.push(q);
+      }
     }
     const quad=(a,b,c,d,flip)=>flip?index.push(a,c,b,a,d,c):index.push(a,b,c,a,c,d);
     for(let z=1;z<nz-1;z++)for(let y=1;y<ny-1;y++)for(let x=1;x<nx-1;x++){
+      if(x%B===0&&!areaAt(x,y,z)){x+=B-1;continue;}
       const s=grid[at(x,y,z)]<0;
       if(s!==(grid[at(x+1,y,z)]<0))quad(ids[at(x,y-1,z-1)],ids[at(x,y,z-1)],ids[at(x,y,z)],ids[at(x,y-1,z)],!s);
       if(s!==(grid[at(x,y+1,z)]<0))quad(ids[at(x-1,y,z-1)],ids[at(x-1,y,z)],ids[at(x,y,z)],ids[at(x,y,z-1)],!s);
@@ -114,7 +131,7 @@ function createClaySet(THREE){
     }
     const N=new Float32Array(P.length),C=new Float32Array(P.length),F=coat&&new Float32Array(P.length/3),L=new Float32Array(P.length/3).fill(9),H=new Float32Array(P.length),e=cell*.6,mix=new THREE.Color();
     for(let i=0;i<P.length;i+=3){
-      let gx,gy,gz;
+      const area=home[i/3],field=(x,y,z)=>blend(area.solid,area.cuts,area.slabs,x,y,z);let gx,gy,gz;
       for(let k=0;k<2;k++){
         const x=P[i],y=P[i+1],z=P[i+2];
         gx=field(x+e,y,z)-field(x-e,y,z);gy=field(x,y+e,z)-field(x,y-e,z);gz=field(x,y,z+e)-field(x,y,z-e);
@@ -127,8 +144,9 @@ function createClaySet(THREE){
       for(const p of solid){const w=Math.exp(-(p.near-least)*Math.max(crisp,p.sharp||34));r+=p.hue.r*w;g+=p.hue.g*w;b+=p.hue.b*w;sum+=w;}
       mix.setRGB(r/sum,g/sum,b/sum);
       for(const p of paints){
-        if(p.raise){const q=reach(p,x,y,z)+wobble(p,x,y,z);if(q<L[i/3]){L[i/3]=q;H[i]=p.hue.r;H[i+1]=p.hue.g;H[i+2]=p.hue.b;}continue;}
-        mix.lerp(p.hue,1-THREE.MathUtils.smoothstep(reach(p,x,y,z)+wobble(p,x,y,z),-cell*.5,cell*.5));
+        const e=reach(p,x,y,z),bit=.1401*p.ra;       // bit:邊緣歪扭最多差這麼多,離太遠就不用細算
+        if(p.raise){if(e-bit>=L[i/3])continue;const q=e+wobble(p,x,y,z);if(q<L[i/3]){L[i/3]=q;H[i]=p.hue.r;H[i+1]=p.hue.g;H[i+2]=p.hue.b;}continue;}
+        if(e-bit<cell*.5)mix.lerp(p.hue,1-THREE.MathUtils.smoothstep(e+wobble(p,x,y,z),-cell*.5,cell*.5));
       }
       for(const p of cuts)mix.multiplyScalar(1-.45*(1-THREE.MathUtils.smoothstep(reach(p,x,y,z),0,.05)));
       C[i]=mix.r;C[i+1]=mix.g;C[i+2]=mix.b;

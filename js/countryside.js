@@ -79,9 +79,8 @@ function paintCountryside(THREE,scene,islands,bridges,districts,trees,top,bright
     const lawn=new THREE.Mesh(new THREE.CircleGeometry(radius,120),new THREE.MeshStandardMaterial({map,roughness:1}));
     lawn.rotation.x=-Math.PI/2;lawn.position.set(island.c.x,top+.013,island.c.z);lawn.raycast=()=>{};scene.add(lawn);
   }
-  const oak=new THREE.TextureLoader().load('img/storybook/oak.webp');
-  oak.colorSpace=THREE.SRGBColorSpace;
-  const leaves=texture(384,384,(c)=>{
+  const oak=()=>{const t=new THREE.TextureLoader().load('img/storybook/oak.webp');t.colorSpace=THREE.SRGBColorSpace;return t;};
+  const leaves=()=>texture(384,384,(c)=>{
     let seed=382;
     const rand=()=>((seed=seed*16807%2147483647)/2147483647);
     const ellipse=(x,y,w,h,col,a=0)=>{c.fillStyle=col;c.beginPath();c.ellipse(x,y,w,h,a,0,7);c.fill()};
@@ -102,7 +101,7 @@ function paintCountryside(THREE,scene,islands,bridges,districts,trees,top,bright
       ellipse(x,y,10,11,'#a13412');ellipse(x,y-3,8,8,'#fa5226');ellipse(x-3,y-6,3,3,'#fff1a8');
     }
   });
-  const mat=new THREE.SpriteMaterial({map:paper?texture(512,512,paper.tree):bright?leaves:oak,alphaTest:.39,transparent:true});
+  const mat=paper&&paper.grow?undefined:new THREE.SpriteMaterial({map:paper?texture(512,512,paper.tree):bright?leaves():oak(),alphaTest:.39,transparent:true});
   for(const [i,g] of trees.entries()){
     g.clear();
     if(paper&&paper.grow){const h=3.9+i%4*.28,t=paper.grow(h,[0xd9432f,0xe89a2e,0xd9432f,0xe7b23a][i%4]);t.rotation.y=i*2.1;g.add(t);g.userData.crown=h*.9;continue;}

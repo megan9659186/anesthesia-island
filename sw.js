@@ -4,7 +4,7 @@
    - three.js、Firebase 程式(網址裡有固定版本號)與字型:先用存好的(cache-first),第二次打開快很多。
    - 安裝時讀 index.html,把裡面所有 <script src> 與 <link href> 的檔案先存起來;新增資料檔不用改這裡。
    改了這個檔案的快取策略時,把 VER 加 1,舊的快取會被清掉。 */
-const VER = 3;
+const VER = 4;
 const SITE = "island-site-v" + VER, LIB = "island-lib-v" + VER;
 const CORE = ["./", "index.html", "style.css", "manifest.webmanifest", "img/icon-192.png", "img/icon-512.png", "img/qrcode.svg"];
 
@@ -55,14 +55,14 @@ async function cacheFirst(req) {
 
 async function networkFirst(req) {
   const c = await caches.open(SITE);
-  const net = fetch(req).then(res => { if (res.ok) c.put(req, res.clone()); return res; });
+  const net = fetch(req, { cache: "no-cache" }).then(res => { if (res.ok) c.put(req, res.clone()); return res; });
   const slow = new Promise(ok => setTimeout(ok, 4000));
   try {
     const res = await Promise.race([net, slow.then(() => null)]);
     if (res) return res;
-    return (await c.match(req, { ignoreSearch: true })) || await net;   // 網路很慢:先用存好的
+    return (await c.match(req, { ignoreSearch: req.mode === "navigate" })) || await net;   // 網路很慢:先用存好的;程式檔要同一個版本(?v=)才能用,免得新舊混在一起
   } catch (err) {
-    const hit = await c.match(req, { ignoreSearch: true }) || (req.mode === "navigate" && await c.match("index.html"));
+    const hit = await c.match(req) || await c.match(req, { ignoreSearch: true }) || (req.mode === "navigate" && await c.match("index.html"));
     if (hit) return hit; throw err;
   }
 }

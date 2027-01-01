@@ -4,8 +4,14 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Huninn&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link href="https://fonts.googleapis.com/css2?family=Huninn&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" media="print" id="fontCss">
+<script>/* 字型在背景下載,不擋住畫面;3D 島嶼會等字型(最多 2.5 秒)才畫招牌 */
+window.fontCss=new Promise(ok=>{const l=document.getElementById("fontCss"),go=()=>{l.media="all";ok();};l.onload=go;l.onerror=ok;if(l.sheet)go();});</script>
+<script type="importmap">{"imports":{"three":"./three/build/three.module.js"}}</script>
+<link rel="modulepreload" href="three/build/three.module.js">
+<link rel="modulepreload" href="three/examples/jsm/controls/OrbitControls.js">
+<link rel="modulepreload" href="three/examples/jsm/geometries/RoundedBoxGeometry.js">
+<link rel="stylesheet" href="style.css?v=2">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#FFE9EE">
 <link rel="icon" href="img/icon.svg" type="image/svg+xml">
@@ -14,8 +20,9 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="麻醉誘島">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<script>/* PWA:可以加到主畫面、沒網路也能開(直接雙擊 index.html 開啟時不啟用) */
-if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost"||location.hostname==="127.0.0.1")) addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));</script>
+<script>/* PWA:可以加到主畫面、沒網路也能開。只有正式網站才啟用;在自己電腦上預覽時停用,才會每次都看到最新的檔案 */
+if("serviceWorker" in navigator){ if(location.protocol==="https:") addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
+  else navigator.serviceWorker.getRegistrations().then(l=>l.forEach(r=>r.unregister())).catch(()=>{}); }</script>
 
 <div class="wrap">
   <header>
@@ -124,21 +131,20 @@ if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostnam
 <script src="data/fluid.js"></script>
 <script src="data/icu.js"></script>
 <script src="data/safety.js"></script>
-<script src="data/qbank.js"></script>
+<script src="data/qbank.js" id="qbankFile" type="text/later"></script><!-- 題庫檔最大(600KB),島建好之後才由 js/island.js 載入 -->
 <script src="data/scenarios.js"></script>
 <script src="data/cards.js"></script>
-<script src="js/assemble.js"></script>
-<script src="js/icons.js"></script>
-<script src="js/overview.js"></script>
-<script src="js/cloud.js"></script>
-<script type="importmap">{"imports":{"three":"./three/build/three.module.js"}}</script>
-<script src="js/products.js"></script>
-<script src="js/styles.js"></script>
-<script src="js/clay-set.js"></script>
-<script src="js/clay-isle.js"></script>
-<script src="js/ink-world.js"></script>
-<script src="js/ranch-art.js"></script>
-<script src="js/ranch-animals.js"></script>
-<script src="js/countryside.js"></script>
-<script src="js/reef.js"></script>
-<script src="js/island.js"></script>
+<script src="js/assemble.js?v=2"></script>
+<script src="js/icons.js?v=2"></script>
+<script src="js/overview.js?v=2"></script>
+<script src="js/cloud.js?v=2"></script>
+<script src="js/products.js?v=2"></script>
+<script src="js/styles.js?v=2"></script>
+<script src="js/clay-set.js?v=2"></script>
+<script src="js/clay-isle.js?v=2"></script>
+<script src="js/ink-world.js?v=2"></script>
+<script src="js/ranch-art.js?v=2"></script>
+<script src="js/ranch-animals.js?v=2"></script>
+<script src="js/countryside.js?v=2"></script>
+<script src="js/reef.js?v=2"></script>
+<script src="js/island.js?v=2"></script>
