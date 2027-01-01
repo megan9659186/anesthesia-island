@@ -195,10 +195,10 @@ function createClayIsle(THREE,set,RoundedBox){
   };
   function plaque(color){       // 底盤:科別顏色的一圈黏土條、奶油色圓盤、葉子花邊;圖案載入後用 stamp 壓上去
     const g=new THREE.Group();
-    mesh(lathe([[4.28,-.06],[4.24,.05],[4.12,.10],[3.6,.10],[0,.10]]),clay(0xf6ead0),g);
+    mesh(lathe([[4.28,-.06],[4.24,.05],[4.12,.10],[3.6,.10],[0,.10]]),clay(0xf6efe0),g);
     const ring=mesh(new THREE.TorusGeometry(4.28,.23,14,72),clay(shade(color,.92)),g,0,.06,0);ring.rotation.x=Math.PI/2;
     const leaves=[],blob=(a,r,y)=>[Math.sin(a)*r,y,Math.cos(a)*r];
-    for(const s of [1,-1])for(let j=0;j<7;j++){const a=s*(.24+j*.17);leaves.push({a:blob(a,4.22,.28),b:blob(a+s*.085,j%2?4.72:3.86,.24),r:.155,r2:.045,c:j%2?0x5f8f3c:0x8db04a,k:.03,sharp:60});}
+    for(const s of [1,-1])for(let j=0;j<7;j++){const a=s*(.24+j*.17);leaves.push({a:blob(a,4.22,.28),b:blob(a+s*.085,j%2?4.72:3.86,.24),r:.155,r2:.045,c:j%2?0x67b872:0xa6dc82,k:.03,sharp:60});}
     for(let i=0;i<6;i++){const a=i*1.047;leaves.push({a:[Math.sin(a)*.24,.36,4.26+Math.cos(a)*.24],r:.165,c:0xfbf3e2,k:.03,sharp:120});}
     leaves.push({a:[0,.46,4.26],r:.13,c:0xf0ab35,k:.01,sharp:300});
     mesh(part("garland",leaves,120),skin,g);
@@ -291,15 +291,11 @@ function createClayIsle(THREE,set,RoundedBox){
   const bloomMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.6});
   function garden(radius,ok,edgeOK){
     const g=new THREE.Group(),o=new THREE.Object3D(),c=new THREE.Color(),lawn=radius-2.25;
-    g.add(set.tufts(lawn+1.35,ok,Math.round(3.1*lawn*lawn)));
-    const spots=[];for(let k=0;k<26;k++){const a=rand()*6.283,r=Math.sqrt(rand())*(lawn-1),x=Math.sin(a)*r,z=Math.cos(a)*r,hue=[0xfff4e2,0xf09aa8,0xf6c54a,0xe8794f,0xb99bd8][k%5];
-      for(let i=0;i<6;i++){const u=x+(rand()-.5)*1.7,v=z+(rand()-.5)*1.7;if(Math.hypot(u,v)<lawn-.3&&ok(u,v))spots.push([u,v,hue]);}}
-    const flowers=new THREE.InstancedMesh(bloom,bloomMat,Math.max(1,spots.length));flowers.count=spots.length;
-    spots.forEach(([x,z,h],i)=>{o.position.set(x,.02,z);o.rotation.set((rand()-.5)*.3,rand()*6,(rand()-.5)*.3);o.scale.setScalar(1.1+rand()*.6);o.updateMatrix();flowers.setMatrixAt(i,o.matrix);flowers.setColorAt(i,c.set(h));});
-    const rim=[];for(let a=0;a<6.283;a+=(.20+rand()*.34)/lawn*1.5){const r=lawn+(rand()-.5)*.16,x=Math.sin(a)*r,z=Math.cos(a)*r;if(edgeOK(x,z))rim.push([x,z,a]);}
-    const stones=new THREE.InstancedMesh(pebble,stoneMat,Math.max(1,rim.length));stones.count=rim.length;
-    rim.forEach(([x,z,a],i)=>{const w=.13+rand()*.13;o.position.set(x,.03,z);o.rotation.set(0,a+(rand()-.5)*.6,0);o.scale.set(w*1.2,.075+rand()*.05,w);o.updateMatrix();stones.setMatrixAt(i,o.matrix);stones.setColorAt(i,c.setHSL(.085+rand()*.03,.10+rand()*.12,.50+rand()*.22));});
-    for(const m of [flowers,stones]){m.castShadow=m.receiveShadow=true;m.raycast=()=>{};g.add(m);}
+    // 沙灘上零星的貝殼與小石頭(不長草,草地只有農場島有)
+    const spots=[];for(let k=0;k<lawn*lawn*.2&&spots.length<56;k++){const a=rand()*6.283,r=Math.sqrt(rand())*(lawn+.8),x=Math.sin(a)*r,z=Math.cos(a)*r;if(ok(x,z)&&edgeOK(x,z))spots.push([x,z,[0xfff8ec,0xf7c9bd,0xd9c3a2,0xf3dfc0,0xc9b79d][k%5]]);}
+    const shells=new THREE.InstancedMesh(pebble,stoneMat,Math.max(1,spots.length));shells.count=spots.length;
+    spots.forEach(([x,z,h],i)=>{const w=.05+rand()*.06;o.position.set(x,.02,z);o.rotation.set(0,rand()*6,0);o.scale.set(w*1.3,w*.55,w);o.updateMatrix();shells.setMatrixAt(i,o.matrix);shells.setColorAt(i,c.set(h));});
+    shells.castShadow=shells.receiveShadow=true;shells.raycast=()=>{};g.add(shells);
     return g;
   }
   return {pet,gull,swimmer,insect,bee,catchArt,plaque,hexSlab,mold,garden,clay};

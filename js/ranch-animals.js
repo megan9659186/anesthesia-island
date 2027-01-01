@@ -52,7 +52,7 @@ function createRanchAnimalBuilders(THREE,inkWorld,flat=false,clay=false) {
     const illustration=paintedArt(kind,g,h,color);
     let side=1,art=null;
     const a={g,hd,jaw,tl,legs,h,graze,drop,look:[eyelid],hop:kind==="rabbit",
-      ...(kind==="horse"&&{saddle:{y:2.67,z:.025}})};
+      ...(["horse","pinto","grey"].includes(kind)&&{saddle:{y:h*.752,z:.025}})};
     // 每個週期先支撐，再抬腳回擺。前後足錯開四分之一圈，快跑才換對角步。
     const stride={cow:.43,sheep:.46,donkey:.48,rabbit:.78,collie:.84}[kind]||.51;
     a.bob=0;

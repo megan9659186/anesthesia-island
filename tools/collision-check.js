@@ -57,13 +57,18 @@ const srv=http.createServer((q,r)=>{ let f=path.join(ROOT,decodeURIComponent(q.u
     await pg.evaluate(()=>window.__world.goSeat()); await waitWalk(); await pg.waitForTimeout(500); }
   // ①e 好麻吉農場:走進馬廄、去摸幾隻動物(動物一直在走,順便檢查牠們)、再走出馬廄
   if((on("ranch")||on("ride"))&&await pg.evaluate(()=>!!(window.__world._farm&&window.__world._farm()))){ await pg.evaluate(()=>window.__world._stable()); await waitWalk(); await pg.waitForTimeout(800);
-    if(on("ranch")) for(const i of (QUICK?[0,9]:[0,3,6,1,9,2])){ await pg.evaluate(i=>window.__world._animal(i),i); await waitWalk(); await pg.waitForTimeout(600); }
+    if(on("ranch")) for(const i of (QUICK?[0,9]:[0,3,6,1,9,2,12,14])){ await pg.evaluate(i=>window.__world._animal(i),i); await waitWalk(); await pg.waitForTimeout(600); }
     await pg.evaluate(()=>window.__world._stable()); await waitWalk(); await pg.waitForTimeout(QUICK?2000:6000);
     // ①f 騎馬:騎上栗子,在農場島上到處跑、過橋到好麻吉超市島再回來(人和馬都不能穿過東西)
     if(on("ride")){ await pg.evaluate(()=>window.__world._animal(0)); await waitWalk(); const [fx,fz,fR]=isl[8];
     for(let k=0;k<(QUICK?4:9);k++){ const a=rnd()*Math.PI*2, r=6+rnd()*(fR-9); await walkTo(fx+Math.cos(a)*r,fz+Math.sin(a)*r); }
     if(!QUICK){ const [sx,sz]=isl[7]; await walkTo(sx-11,sz+3); await walkTo(fx,fz-10); }
-    await pg.evaluate(()=>window.__world.rideEnd()); await pg.waitForTimeout(500); } }
+    await pg.evaluate(()=>window.__world.rideEnd()); await pg.waitForTimeout(500);
+    // 墨點、銀霧也要騎得上去,騎著跑也不能穿過東西
+    for(const i of [10,11]){ await pg.evaluate(i=>window.__world._animal(i),i); await waitWalk(); await pg.waitForTimeout(300);
+      if(!await pg.evaluate(()=>window.__world._ride())) errs.push("第 "+i+" 隻動物(馬)騎不上去");
+      for(let k=0;k<(QUICK?2:4);k++){ const a=rnd()*Math.PI*2, r=6+rnd()*(fR-9); await walkTo(fx+Math.cos(a)*r,fz+Math.sin(a)*r); }
+      await pg.evaluate(()=>window.__world.rideEnd()); await pg.waitForTimeout(500); } } }
   // ② 模擬手術室:走進去、在裡面走動、走去恢復室、再出來
   if(on("room")){ const [rx,rz]=room.c; const inner=QUICK?[[0,5],[-6,3]]:[[0,5],[-6,3],[6,-5],[-7,-5],[5,6],[-2,-6]];
   await walkTo(room.doorOut[0],room.doorOut[1]);

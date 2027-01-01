@@ -217,7 +217,7 @@ function createStyleKit(THREE,kind){
       color=mix(color,color*vec3(.24,.22,.36),o*.88);
       gl_FragColor=vec4(clamp(color,0.,1.),1.);
     }`;
-  // 定格黏土偶:立體感和影子都是真的燈光,這裡只負責「攝影機」——遠景柔化、接觸陰影、暖色底片
+  // 定格黏土偶:立體感和影子都是真的燈光,這裡只負責「攝影機」——遠景柔化、接觸陰影、清新的底片
   mains.stopmotion=`
     uniform float focusDepth;
     // 島上的東西不論遠近都要清楚,只有很遠的海面、山和天空柔一點點(以前近的東西也會虛化,鏡頭拉近時小麻會糊掉)
@@ -249,17 +249,17 @@ function createStyleKit(THREE,kind){
           float gap=-(zAt(point+o*pixel)-z0-dot(g,o))*slope;
           hollow+=smoothstep(.03+size*.8,.22,gap)*(1.-smoothstep(.5,1.4,gap));
         }
-        color*=mix(vec3(1.),vec3(.40,.33,.34),min(1.,hollow/12.*1.5)*(1.-c0*.7));
+        color*=mix(vec3(1.),vec3(.50,.47,.52),min(1.,hollow/12.*1.5)*(1.-c0*.7));
       }
-      // 暖色底片:亮部收得柔、暗部帶一點棕
-      color=max(color,0.)*1.06;
+      // 清新的顏色:亮部收得柔、暗部乾淨不偏黃
+      color=max(color,0.)*.92;
       color=(color*(2.51*color+.03))/(color*(2.43*color+.59)+.14);
       color=pow(max(color,vec3(.0001)),vec3(1./2.2));
       float lum=dot(color,vec3(.29,.55,.16));
-      color=mix(vec3(lum),color,1.06);
-      color=mix(color,color*vec3(1.035,1.0,.955),.8);color+=vec3(.022,.012,.0)*(1.-lum);
-      vec2 v=point-.5;color*=1.-dot(v,v)*.52;
-      color+=(cutHash(vec3(floor(point/pixel/1.5),3.))-.5)*.018;
+      color=mix(vec3(lum),color,1.10);
+      color+=vec3(.006,.012,.018)*(1.-lum);
+      vec2 v=point-.5;color*=1.-dot(v,v)*.16;
+      color+=(cutHash(vec3(floor(point/pixel/1.5),3.))-.5)*.010;
       gl_FragColor=vec4(color,1.);
     }`;
   const fragment=common+mains[kind];
@@ -336,7 +336,7 @@ function createStyleKit(THREE,kind){
       float fine=1.-smoothstep(.25,1.6,span),h=swell(q,t);
       vec3 n=normalize(vec3((h-swell(q+vec2(e,0.),t))/e*1.5*fine,1.,(h-swell(q+vec2(0.,e),t))/e*1.5*fine));
       vec3 eye=normalize(cameraPosition-vW),sun=normalize(vec3(-.52,.62,.46));
-      vec3 c=mix(vec3(.55,.74,.64),vec3(.22,.56,.56),smoothstep(0.,4.5,d));c=mix(c,vec3(.10,.38,.47),smoothstep(4.,17.,d));c=mix(c,vec3(.08,.30,.42),smoothstep(16.,60.,d));
+      vec3 c=mix(vec3(.60,.82,.79),vec3(.28,.67,.71),smoothstep(0.,4.5,d));c=mix(c,vec3(.13,.48,.61),smoothstep(4.,17.,d));c=mix(c,vec3(.10,.39,.55),smoothstep(16.,60.,d));
       c*=.80+.42*h+.35*(dot(n,sun)-.60);
       float rim=pow(1.-max(0.,dot(n,eye)),4.);
       c=mix(c,mix(uSky,vec3(.75,.88,.92),.35),rim*.62);
@@ -344,7 +344,7 @@ function createStyleKit(THREE,kind){
       float wob=.6*sin(q.x*.42+sin(q.y*.17)*1.6+t*.22)+.6*sin(q.y*.47+sin(q.x*.19)*1.5-t*.19);
       float fluff=cutNoise(vec3(q*1.9,t*.15))*.6+cutNoise(vec3(q*5.2,2.))*.4;
       float foam=smoothstep(.30,.62,fluff+.75*exp(-pow((d-1.1-wob*.35)*1.1,2.))-.45)+.65*smoothstep(.36,.62,fluff+.62*exp(-pow((d-4.6-wob*.8)*1.3,2.))-.42);
-      c=mix(c,vec3(.95,.95,.90)*(.78+.3*fluff),clamp(foam,0.,1.)*.92);
+      c=mix(c,vec3(.97,.99,1.)*(.80+.3*fluff),clamp(foam,0.,1.)*.92);
       c*=1.-uNight*.70;
       gl_FragColor=vec4(pow(max(c,0.),vec3(2.1)),1.);
       #include <fog_fragment>
@@ -361,8 +361,8 @@ function createStyleKit(THREE,kind){
       vec3 q=vec3(p.x,p.y*2.6,p.z)*3.4;float cloud=smoothstep(.53,.66,puff(q)+.05*smoothstep(.05,.2,y)),lit=puff(q+vec3(-.10,.20,.08));
       c=mix(c,vec3(1.,.985,.95)*(.80+.55*(puff(q)-lit)+.16)*day*1.02,cloud*smoothstep(.02,.10,y)*.92);
       float far=.028+.055*hill(a,5.,1.3),nearH=.004+.045*hill(a,8.,4.2);
-      if(y<far){float plot=cutNoise(vec3(floor(a*34.+sin(y*90.)),floor(y*75.+a*4.),2.));c=mix(vec3(.60,.70,.56),vec3(.70,.74,.52),plot)*day*(.86+2.4*max(0.,y));}
-      if(y<nearH){float plot=cutNoise(vec3(floor(a*22.+y*40.),floor(y*60.-a*5.),6.));c=mix(vec3(.42,.57,.31),vec3(.60,.64,.33),plot)*day*(.82+3.*max(0.,y));c*=.92+.16*cutNoise(vec3(a*160.,y*420.,1.));}
+      if(y<far){float plot=cutNoise(vec3(floor(a*34.+sin(y*90.)),floor(y*75.+a*4.),2.));c=mix(vec3(.60,.78,.70),vec3(.70,.83,.68),plot)*day*(.86+2.4*max(0.,y));}
+      if(y<nearH){float plot=cutNoise(vec3(floor(a*22.+y*40.),floor(y*60.-a*5.),6.));c=mix(vec3(.46,.70,.47),vec3(.62,.78,.52),plot)*day*(.82+3.*max(0.,y));c*=.92+.16*cutNoise(vec3(a*160.,y*420.,1.));}
       gl_FragColor=vec4(pow(c+flash,vec3(1.9)),1.);
     }`;
 
@@ -456,39 +456,48 @@ function createStyleKit(THREE,kind){
   // 植絨草皮與踩實的泥土路
   function turf(c,radius,scale,lanes,hub=0){
     let seed=911;const rand=()=>((seed=seed*16807%2147483647)/2147483647);
-    c.fillStyle="#7f9a45";c.fillRect(-radius,-radius,radius*2,radius*2);
+    c.fillStyle="#78ba68";c.fillRect(-radius,-radius,radius*2,radius*2);
     const dab=(x,z,rx,ry,col,a=0)=>{c.fillStyle=col;c.beginPath();c.ellipse(x,z,rx,ry,a,0,7);c.fill();};
     for(let i=0;i<520;i++){
       const a=rand()*6.283,r=radius*Math.sqrt(rand()),x=Math.cos(a)*r,z=Math.sin(a)*r,s=1+rand()*2.6,g=c.createRadialGradient(x,z,0,x,z,s);
-      g.addColorStop(0,["#5f8036","#9db356","#8a7f45","#6f9440"][i%4]+"55");g.addColorStop(1,"#7f9a4500");dab(x,z,s,s,g);
+      g.addColorStop(0,["#62a95c","#99d082","#84c695","#6db262"][i%4]+"55");g.addColorStop(1,"#78ba6800");dab(x,z,s,s,g);
     }
     c.lineWidth=.028;
     for(let i=0,most=Math.min(70000,radius*radius*90);i<most;i++){
       const a=rand()*6.283,r=radius*Math.sqrt(rand()),x=Math.cos(a)*r,z=Math.sin(a)*r,t=rand()*6.283;
-      c.strokeStyle=["#4f6f2c88","#a9bf6299","#c3cd7a66","#64853899"][i%4];c.beginPath();c.moveTo(x,z);c.lineTo(x+Math.cos(t)*.13,z+Math.sin(t)*.13);c.stroke();
+      c.strokeStyle=["#5aa45888","#bbe8a699","#d8f4c266","#6db46499"][i%4];c.beginPath();c.moveTo(x,z);c.lineTo(x+Math.cos(t)*.13,z+Math.sin(t)*.13);c.stroke();
     }
     if(hub)for(let pass=0;pass<3;pass++){      // 小路匯集的中央廣場
-      c.fillStyle=["#7d6a42","#a08660","#b39a70"][pass];c.beginPath();
+      c.fillStyle=["#b89d76","#d4be98","#e3d1af"][pass];c.beginPath();
       for(let i=0;i<=120;i++){const a=i/120*6.2832,r=hub+.10-pass*.16+(rand()-.5)*.16;c.lineTo(Math.cos(a)*r,Math.sin(a)*r);}
       c.fill();
     }
     for(const {angle,start,end,width} of lanes){
       c.save();c.rotate(angle);
       for(let pass=0;pass<3;pass++){
-        c.fillStyle=["#7d6a42","#a08660","#b39a70"][pass];c.beginPath();const half=width/2+.10-pass*.16;
+        c.fillStyle=["#b89d76","#d4be98","#e3d1af"][pass];c.beginPath();const half=width/2+.10-pass*.16;
         for(let i=0;i<=80;i++){const x=start+(end-start)*i/80;c.lineTo(x,-half+(rand()-.5)*.16);}
         for(let i=80;i>=0;i--){const x=start+(end-start)*i/80;c.lineTo(x,half+(rand()-.5)*.16);}
         c.fill();
       }
-      for(const y of [-.55,.55])for(let x=start;x<end;x+=.3)dab(x,y+(rand()-.5)*.1,.35,.17+rand()*.06,"#7b633f3a");
-      for(let i=0;i<1500;i++)dab(start+rand()*(end-start),(rand()-.5)*width*.96,.02+rand()*.06,.02+rand()*.04,["#d6c39c","#6f5a3c","#c4ad84","#8f7a58"][i%4],rand()*3);
+      for(const y of [-.55,.55])for(let x=start;x<end;x+=.3)dab(x,y+(rand()-.5)*.1,.35,.17+rand()*.06,"#c2a4783a");
+      for(let i=0;i<1500;i++)dab(start+rand()*(end-start),(rand()-.5)*width*.96,.02+rand()*.06,.02+rand()*.04,["#fff6e2","#c9ae86","#faecd2","#dcc49e"][i%4],rand()*3);
       c.restore();
     }
   }
-  function flock(c,w,h){
-    c.fillStyle="#849f49";c.fillRect(0,0,w,h);let seed=77;const rand=()=>((seed=seed*16807%2147483647)/2147483647);
-    for(let i=0;i<7000;i++){const x=rand()*w,y=rand()*h,t=rand()*6.283;c.strokeStyle=["#54753088","#abc16699","#c6cf7f55","#69893b99"][i%4];c.beginPath();c.moveTo(x,y);c.lineTo(x+Math.cos(t)*5,y+Math.sin(t)*5);c.stroke();}
+  // 沙灘島:底是透明的(露出原本的細沙),只加很淡的大片深淺;不畫道路,引導靠圓形石塊
+  function beach(c,radius){
+    let seed=911;const rand=()=>((seed=seed*16807%2147483647)/2147483647);
+    c.clearRect(-radius,-radius,radius*2,radius*2);
+    for(let i=0;i<44;i++){
+      const s=3+rand()*3.5,a=rand()*6.283,r=Math.max(0,radius-s)*Math.sqrt(rand()),x=Math.cos(a)*r,z=Math.sin(a)*r,g=c.createRadialGradient(x,z,0,x,z,s),k=i%2?"214,182,134":"255,248,230";
+      g.addColorStop(0,`rgba(${k},.10)`);g.addColorStop(1,`rgba(${k},0)`);c.fillStyle=g;c.beginPath();c.arc(x,z,s,0,7);c.fill();
+    }
   }
-  if(kind==="stopmotion")return {all:true,fragment,sea:resin,sky:backdrop,lawn:turf,meadow:flock,tree,farm:8};
+  function flock(c,w,h){
+    c.fillStyle="#7cbe6c";c.fillRect(0,0,w,h);let seed=77;const rand=()=>((seed=seed*16807%2147483647)/2147483647);
+    for(let i=0;i<7000;i++){const x=rand()*w,y=rand()*h,t=rand()*6.283;c.strokeStyle=["#5ea85b88","#bdeaa899","#daf5c455","#70b76799"][i%4];c.beginPath();c.moveTo(x,y);c.lineTo(x+Math.cos(t)*5,y+Math.sin(t)*5);c.stroke();}
+  }
+  if(kind==="stopmotion")return {all:true,fragment,sea:resin,sky:backdrop,lawn:turf,beach,meadow:flock,tree,farm:8};
   return {fragment,sea,sky,lawn,meadow,tree,farm:8};
 }

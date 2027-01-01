@@ -303,9 +303,9 @@ function createClaySet(THREE){
   }
   const recipes={
     horse:()=>equine({coat:0x9a4f28,mane:0x3f2216,nose:0x7a3d22,blaze:0xf3e4cc,sock:0xf0e2cc,saddle:true,size:.94}),
-    pinto:()=>equine({coat:0xf1e7d6,mane:0x2c2624,nose:0xd9b7a4,size:.86,patches:[
+    pinto:()=>equine({coat:0xf1e7d6,mane:0x2c2624,nose:0xd9b7a4,saddle:true,size:.90,patches:[
       {a:[.45,2.0,-.6],r:.62,c:0x2f2826,paint:true,raise:.03},{a:[-.5,1.7,.25],r:.55,c:0x2f2826,paint:true,raise:.03},{a:[.4,1.6,.95],r:.42,c:0x2f2826,paint:true,raise:.03},{a:[-.4,2.0,-1.1],r:.42,c:0x2f2826,paint:true,raise:.03}]}),
-    grey:()=>equine({coat:0xb9bfc4,mane:0xf2efe8,nose:0x8c8d93,sock:0xe8e6e0,size:.88}),
+    grey:()=>equine({coat:0xb9bfc4,mane:0xf2efe8,nose:0x8c8d93,sock:0xe8e6e0,saddle:true,size:.92}),
     donkey:()=>({...equine({coat:0x9b8877,mane:0x4a3a30,nose:0xefe3d0,ear:2.1,size:.76,upright:true}),lid:0x8a7868}),
     cow:()=>{
       const cream=0xf5ecdc,black=0x35302f,pink=0xe9a79b;
@@ -338,17 +338,17 @@ function createClaySet(THREE){
         tail:{p:[0,1.10,-.88],list:[{a:[0,0,0],b:[0,-.10,-.10],r:.12,r2:.10,c:wool}]}};
     },
     rabbit:(color=0xffffff)=>{
-      const fur=hue(color).lerp(hue(0xf2dfc6),color===0xffffff?.35:.12).getHex(),inner=0xe9a9a0;
+      const fur=hue(color).lerp(hue(0xf2dfc6),color===0xffffff?.35:.12).getHex(),fluff=hue(fur).lerp(hue(0xffffff),color===0xffffff?.85:.22).getHex(),inner=0xe9a9a0;      // fluff:毛的根部會比較暗,顏色先調亮一點
       const leg=front=>front?[{a:[0,0,0],b:[0,-.22,.05],r:.075,r2:.065,c:fur}]:[{a:[0,.04,-.02],r:.15,c:fur},{a:[0,-.18,-.02],b:[0,-.18,.16],r:.075,r2:.07,c:fur,k:.08}];
       return {nod:.42,tuck:0,size:1.12,
-        body:[{a:[0,.36,-.16],r:.29,c:fur},{a:[0,.38,.12],r:.215,c:fur,k:.2},{a:[0,.10,-.20],b:[0,.20,.24],r:.23,r2:.20,w:1.35,c:hue(fur).lerp(hue(0xfff4e4),.5).getHex(),paint:true,fur:.12}],    // 肚子到胸口是蓬蓬的毛
-        neck:{p:[0,.52,.22],list:[{a:[0,-.05,-.03],b:[0,.05,.05],r:.16,r2:.15,c:fur,fur:.14},{a:[0,-.10,.07],r:.12,c:fur,fur:.15}]},
+        body:[{a:[0,.36,-.16],r:.29,c:fluff},{a:[0,.38,.12],r:.215,c:fluff,k:.2},{a:[0,.10,-.20],b:[0,.20,.24],r:.23,r2:.20,w:1.35,c:hue(fur).lerp(hue(0xfff4e4),.5).getHex(),paint:true}],
+        neck:{p:[0,.52,.22],list:[{a:[0,-.05,-.03],b:[0,.05,.05],r:.15,r2:.14,c:fluff,fur:.11},{a:[0,-.10,.07],r:.12,c:fluff,fur:.13}]},
         head:{p:[0,.13,.09],list:[{a:[0,.04,0],b:[0,-.02,.15],r:.195,r2:.145,c:fur},...both(s=>({a:[s*.055,-.06,.22],r:.08,c:0xfff4e4,k:.05,sharp:50})),{a:[0,.0,.295],r:.035,c:inner,k:.02,sharp:200},
           ...both(s=>({a:[s*.085,.18,-.05],b:[s*.13,.56,-.09],r:.062,r2:.055,c:fur,k:.04})),...both(s=>({a:[s*.09,.26,.01],b:[s*.132,.53,-.03],r:.036,c:inner,paint:true,raise:.006}))]},
         eyes:{x:.10,y:.115,z:.115,r:.072},lid:fur,
         legs:{x:.13,y:.26,z:[.20,-.20],front:leg(true),back:leg(false)},
-        tail:{p:[0,.36,-.45],list:[{a:[0,0,0],r:.085,c:0xfffaf0}]},
-        fur:{tail:.15,density:70,lay:.42,clump:9,fluff:.60}};
+        tail:{p:[0,.40,-.50],list:[{a:[0,0,0],r:.10,c:0xfffaf0}]},
+        fur:{body:.16,tail:.16,density:50,lay:.18,curl:1.5,clump:8.5,fluff:.78}};      // 身體和尾巴像綿羊一樣蓬鬆,頭、耳朵、腳是手捏黏土
     },
     collie:()=>{
       const black=0x37322f,white=0xf6eee0,tan=0xb9723f;
@@ -478,6 +478,12 @@ function createClaySet(THREE){
       position.set(0,2.46*r.size+a.bob,-.02-middle).applyQuaternion(quaternion).add(g.position);
       return true;
     };
+    a.patPoint=v=>{head.updateWorldMatrix(true,false);return head.localToWorld(v.set(0,r.eyes.y+r.eyes.r*.75,r.eyes.z-.02));};      // 小麻拍頭的位置:兩眼之間上方
+    if(kind==="cow"||kind==="donkey"){      // 牛和驢子臉長:拍鼻樑,小麻才不用把臉貼上去
+      const [,ay,az]=skull.a,[,by,bz]=skull.b,l=Math.hypot(by-ay,bz-az),rad=(skull.r+skull.r2)/2;
+      a.patPoint=v=>{head.updateWorldMatrix(true,false);return head.localToWorld(v.set(0,ay+(by-ay)*.55+(bz-az)/l*rad,az+(bz-az)*.55-(by-ay)/l*rad));};
+    }
+    if(kind==="rabbit")a.backPoint=v=>{core.updateWorldMatrix(true,false);return core.localToWorld(v.set(0,.73,-.20));};      // 小麻拍背的位置
     a.solid=true;
     return a;
   }
@@ -493,9 +499,11 @@ function createClaySet(THREE){
     const down=furMesh(parts.get("henfur"+color),coat);down.geometry.instanceCount=9;tip.add(down);
     for(const e of both(s=>{const e=eyeball(.05,null);e.position.set(s*.075,.41,.245);e.rotation.y=s*.35;return e;}))tip.add(e);
     const foot=new THREE.MeshStandardMaterial({color:0xe59a35,roughness:.6});
-    for(const s of [1,-1]){const l=new THREE.Mesh(new THREE.CapsuleGeometry(.022,.16,4,8),foot);l.position.set(s*.08,.10,0);const f=new THREE.Mesh(ball,foot);f.scale.set(.055,.02,.08);f.position.set(s*.08,.02,.03);g.add(l,f);}
+    g.userData.feet=[1,-1].map(s=>{const p=new THREE.Group(),l=new THREE.Mesh(new THREE.CapsuleGeometry(.022,.16,4,8),foot),f=new THREE.Mesh(ball,foot);p.position.set(s*.08,.20,0);l.position.y=-.10;f.scale.set(.055,.02,.08);f.position.set(0,-.18,.03);p.add(l,f);g.add(p);return p;});      // 兩隻腳分開,走路時前後擺
     g.traverse(o=>{if(o.isMesh)o.castShadow=o.receiveShadow=!o.userData.fur;});
     g.userData.paint=(look=1,peck=0)=>{tip.rotation.x=Math.round(peck*6)/6*1.25;g.rotation.y=look*1.1;};
+    g.userData.backPoint=v=>{tip.updateWorldMatrix(true,false);return tip.localToWorld(v.set(0,.28,-.06));};
+    g.userData.patPoint=v=>{tip.updateWorldMatrix(true,false);return tip.localToWorld(v.set(0,.52,.12));};
     g.userData.dispose=()=>{};
     return g;
   }
@@ -505,23 +513,108 @@ function createClaySet(THREE){
   // 樹:捏出來的樹幹,加上一簇簇小葉子和果子
   function tree(height=4.3,fruit=0xd9432f){
     const g=new THREE.Group(),k=height/4.3;g.scale.setScalar(k);
-    g.add(new THREE.Mesh(part("trunk",[{a:[0,.05,0],b:[.05,1.25,0],r:.30,r2:.19,c:0x7b5637},{a:[.05,1.2,0],b:[-.38,2.1,.12],r:.17,r2:.10,c:0x7b5637},{a:[.05,1.2,0],b:[.46,2.0,-.1],r:.16,r2:.10,c:0x7b5637},
-      ...[0,1.3,2.6,3.9,5.2].map(a=>({a:[Math.cos(a)*.1,.12,Math.sin(a)*.1],b:[Math.cos(a)*.42,.0,Math.sin(a)*.42],r:.13,r2:.07,c:0x6b4a30}))],36),skin));
+    g.add(new THREE.Mesh(part("trunk",[{a:[0,.05,0],b:[.05,1.25,0],r:.30,r2:.19,c:0xa67c58},{a:[.05,1.2,0],b:[-.38,2.1,.12],r:.17,r2:.10,c:0xa67c58},{a:[.05,1.2,0],b:[.46,2.0,-.1],r:.16,r2:.10,c:0xa67c58},
+      ...[0,1.3,2.6,3.9,5.2].map(a=>({a:[Math.cos(a)*.1,.12,Math.sin(a)*.1],b:[Math.cos(a)*.42,.0,Math.sin(a)*.42],r:.13,r2:.07,c:0x936a4a}))],36),skin));
     const puffs=[[0,2.75,0,1.0],[-.72,2.42,.25,.72],[.74,2.45,-.15,.74],[.15,2.35,.72,.68],[-.1,2.45,-.75,.68],[-.35,3.35,.1,.66],[.42,3.25,.2,.62]];
     const count=620,leaf=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),new THREE.MeshStandardMaterial({roughness:.85}),count),o=new THREE.Object3D(),c=new THREE.Color();
     for(let i=0;i<count;i++){
       const p=puffs[i%puffs.length],y=1-2*rand(),a=rand()*6.283,s=Math.sqrt(1-y*y),r=p[3]*(.90+rand()*.16);
       o.position.set(p[0]+Math.cos(a)*s*r,p[1]+y*r*.86,p[2]+Math.sin(a)*s*r);
       o.rotation.set(rand()*3,rand()*6,rand()*3);const w=.10+rand()*.075;o.scale.set(w*1.45,w*.62,w);o.updateMatrix();leaf.setMatrixAt(i,o.matrix);
-      leaf.setColorAt(i,c.setHSL(.235+rand()*.055,.46+rand()*.14,.27+rand()*.11+Math.max(0,o.position.y-2.4)*.055));
+      leaf.setColorAt(i,c.setHSL(.275+rand()*.055,.42+rand()*.14,.36+rand()*.11+Math.max(0,o.position.y-2.4)*.055));
     }
     g.add(leaf);
-    const inside=new THREE.MeshStandardMaterial({color:0x3f5a26,roughness:1});
+    const inside=new THREE.MeshStandardMaterial({color:0x4f8f50,roughness:1});
     const cores=new THREE.InstancedMesh(ball,inside,puffs.length);o.rotation.set(0,0,0);puffs.forEach((p,i)=>{o.position.set(p[0],p[1],p[2]);o.scale.set(p[3]*.93,p[3]*.80,p[3]*.93);o.updateMatrix();cores.setMatrixAt(i,o.matrix);});g.add(cores);
     const apple=clayMaterial({color:fruit,roughness:.32},.4);
     const fruits=new THREE.InstancedMesh(ball,apple,13);o.scale.setScalar(.115);for(let i=0;i<13;i++){const p=puffs[(i*3)%puffs.length],a=i*2.4;o.position.set(p[0]+Math.cos(a)*p[3]*1.0,p[1]-.10+Math.sin(i*1.7)*p[3]*.45,p[2]+Math.sin(a)*p[3]*1.0);o.updateMatrix();fruits.setMatrixAt(i,o.matrix);}g.add(fruits);
     g.traverse(m=>{if(m.isMesh){m.castShadow=m.receiveShadow=true;}});
     leaf.raycast=()=>{};
+    return g;
+  }
+  // 椰子樹:一圈圈環紋、微微彎的樹幹,九片羽狀大葉子(一條條小葉都是壓扁的黏土)和幾顆椰子。height 是樹冠的高度
+  let leafletG=null;
+  function leaflet(){if(leafletG)return leafletG;leafletG=new THREE.SphereGeometry(1,7,6);const p=leafletG.attributes.position;      // 小葉:根部圓、尖端收細,從原點往 +x 長
+    for(let i=0;i<p.count;i++){const u=(p.getX(i)+1)/2,w=1-.72*u*u;p.setXYZ(i,u,p.getY(i)*w,p.getZ(i)*w);}leafletG.computeVertexNormals();return leafletG;}
+  function palm(height=5.4,k=0){
+    const g=new THREE.Group(),lean=.42+(k%3)*.14,at=t=>V(lean*t*t,height*t,0);
+    { const N=46,M=14,pos=[],col=[],idx=[],c=new THREE.Color();      // 樹幹:每一節上緣寬、下緣窄
+      for(let i=0;i<=N;i++){const t=i/N,p=at(t),ring=(t*height*3.1)%1,r=(.20+.10*(1-t)+.16*Math.exp(-t*9))*(.90+.17*ring);
+        for(let j=0;j<=M;j++){const a=j/M*6.2832;pos.push(p.x+Math.cos(a)*r,p.y,Math.sin(a)*r);c.setHSL(.078,.30,.44+.13*ring+.03*Math.sin(a*3+i));col.push(c.r,c.g,c.b);}}
+      for(let i=0;i<N;i++)for(let j=0;j<M;j++){const a=i*(M+1)+j,b=a+M+1;idx.push(a,b,a+1,b,b+1,a+1);}
+      const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));geo.setAttribute("color",new THREE.Float32BufferAttribute(col,3));geo.setIndex(idx);geo.computeVertexNormals();
+      g.add(new THREE.Mesh(geo,skin)); }
+    leaflet();
+    const top=at(1),F=9,L=13,green=new THREE.MeshStandardMaterial({roughness:.72}),stalk=new THREE.MeshStandardMaterial({color:0x8fb257,roughness:.75});
+    const leaves=new THREE.InstancedMesh(leafletG,green,F*L*2),o=new THREE.Object3D(),c=new THREE.Color(),X=V(1,0,0),q=new THREE.Quaternion(),spin=new THREE.Quaternion();let n=0;
+    for(let f=0;f<F;f++){
+      const a=f/F*6.2832+k*.9+(rand()-.5)*.25,len=2.15+rand()*.35,up=f%3===0?1.15:.72,dx=Math.cos(a),dz=Math.sin(a);
+      const P=t=>V(top.x+dx*len*t*(1-.10*t),top.y+.04+len*(up*t-(.72+up*.62)*t*t),top.z+dz*len*t*(1-.10*t));      // 先往上、再彎下來
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([0,.25,.5,.75,1].map(P)),10,.042,5,false),stalk));
+      for(let i=0;i<L;i++){const t=.14+.86*i/(L-1),p=P(t),dir=P(Math.min(1,t+.03)).sub(P(t-.03)).normalize(),size=.80*Math.sin(Math.PI*Math.min(.93,.20+.74*t))+.10;
+        for(const s of [-1,1]){const d=V(-dz*s,-.34,dx*s).multiplyScalar(1-.55*t).addScaledVector(dir,.45+.75*t).normalize();
+          q.setFromUnitVectors(X,d);spin.setFromAxisAngle(X,s*.35);o.position.copy(p);o.quaternion.copy(q).multiply(spin);o.scale.set(size,.030,.085);o.updateMatrix();leaves.setMatrixAt(n,o.matrix);
+          leaves.setColorAt(n++,c.setHSL(.285+rand()*.035,.44+rand()*.10,.37+.10*t+rand()*.05));}}
+    }
+    leaves.raycast=()=>{};g.add(leaves);
+    const nuts=new THREE.InstancedMesh(ball,clayMaterial({roughness:.55},.6),4);o.rotation.set(0,0,0);o.scale.set(.19,.21,.19);
+    for(let i=0;i<4;i++){const a=i*1.65+k;o.position.set(top.x+Math.cos(a)*.27,top.y-.20-(i%2)*.08,Math.sin(a)*.27);o.updateMatrix();nuts.setMatrixAt(i,o.matrix);nuts.setColorAt(i,c.set(i%3?0x8a5a36:0x9aa84a));}g.add(nuts);
+    g.traverse(m=>{if(m.isMesh){m.castShadow=m.receiveShadow=true;}});
+    return g;
+  }
+  // 雞蛋花:矮胖分叉的樹幹、圓圓的樹形,每個枝頭一圈厚葉子,中間開白花黃心
+  let petalG=null,paddleG=null;
+  function frangipani(height=3.6,k=0){
+    const g=new THREE.Group();g.scale.setScalar(height/3.6);
+    const tips=[],limbs=[{a:[0,.02,0],b:[.04,1.15,0],r:.27,r2:.20,c:0xa89583}];
+    for(const a of [0,1.26,2.51,3.77,5.03])limbs.push({a:[Math.cos(a)*.08,.10,Math.sin(a)*.08],b:[Math.cos(a)*.36,0,Math.sin(a)*.36],r:.12,r2:.07,c:0x97846f});
+    for(let i=0;i<4;i++){const a=i*1.571+.3,m=[Math.cos(a)*.62,1.85+(i%2)*.16,Math.sin(a)*.62];limbs.push({a:[.04,1.08,0],b:m,r:.17,r2:.125,c:0xa89583});
+      for(const s of [-1,1]){const b=a+s*.52,r=1.16+(i+s&1)*.10,t=[Math.cos(b)*r,2.30+((i*2+s+5)%3)*.15,Math.sin(b)*r];limbs.push({a:m,b:t,r:.12,r2:.095,c:0xb3a18d});tips.push(t);}}
+    for(const [x,y,z] of [[.16,3.22,.08],[-.50,2.98,-.36],[.34,2.98,-.50],[-.26,2.94,.58]]){limbs.push({a:[.04,1.10,0],b:[x,y,z],r:.15,r2:.095,c:0xa89583});tips.push([x,y,z]);}
+    g.add(new THREE.Mesh(part("frangipani",limbs,40),skin));
+    if(!paddleG){paddleG=new THREE.SphereGeometry(1,12,9);const p=paddleG.attributes.position;      // 厚厚的槳形葉:中段最寬,尖端圓
+      for(let i=0;i<p.count;i++){const u=(p.getX(i)+1)/2,w=.30+.85*Math.sin(Math.PI*Math.pow(u,1.25)*.9);p.setXYZ(i,u,p.getY(i)*w-u*u*1.1,p.getZ(i)*w);}paddleG.computeVertexNormals();}
+    if(!petalG){petalG=new THREE.SphereGeometry(1,9,7);const p=petalG.attributes.position,col=[],c=new THREE.Color(),y0=new THREE.Color(0xffc52e),w0=new THREE.Color(0xfffaf0);      // 花瓣:從花心往 +x 長,根部黃、外面白
+      for(let i=0;i<p.count;i++){const u=(p.getX(i)+1)/2,w=.45+.75*Math.sin(Math.PI*Math.min(1,u*.86));p.setXYZ(i,u,p.getY(i)*w+u*u*1.4,p.getZ(i)*w);c.copy(y0).lerp(w0,Math.min(1,Math.max(0,(u-.36)/.22)));col.push(c.r,c.g,c.b);}
+      petalG.setAttribute("color",new THREE.Float32BufferAttribute(col,3));petalG.computeVertexNormals();}
+    const LV=12,FL=5,leaves=new THREE.InstancedMesh(paddleG,new THREE.MeshStandardMaterial({roughness:.6}),tips.length*LV),petals=new THREE.InstancedMesh(petalG,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.55}),tips.length*FL*5);
+    const o=new THREE.Object3D(),c=new THREE.Color();let n=0,m=0;o.rotation.order="YZX";
+    const face=V(0,1,0),UP=V(0,1,0),tilt=new THREE.Quaternion(),turn=new THREE.Quaternion();
+    tips.forEach(([x,y,z],t)=>{
+      for(let i=0;i<LV;i++){const a=i*2.4+t,up=.22+.75*i/LV;o.position.set(x,y+.02,z);o.rotation.set(0,a,up);const L=.74-.16*i/LV+rand()*.08;o.scale.set(L,.055,.19);o.updateMatrix();leaves.setMatrixAt(n,o.matrix);leaves.setColorAt(n++,c.setHSL(.315+rand()*.03,.42+rand()*.08,.34+.10*i/LV+rand()*.04));}
+      for(let f=0;f<FL;f++){const b=f*1.571+t*1.3,d=f?.30:0,fx=x+Math.cos(b)*d,fy=y+.46+(f?-.10:.08),fz=z+Math.sin(b)*d;
+        // 花朝外傾,從旁邊也看得到黃色的花心
+        face.set(Math.cos(b)*(f?.95:.1)+x*.35,1,Math.sin(b)*(f?.95:.1)+z*.35).normalize();tilt.setFromUnitVectors(UP,face);
+        for(let i=0;i<5;i++){o.position.set(fx,fy,fz);o.quaternion.copy(tilt).multiply(turn.setFromAxisAngle(UP,i*1.2566+f));o.scale.set(.25,.034,.10);o.updateMatrix();petals.setMatrixAt(m++,o.matrix);}}
+    });
+    leaves.raycast=petals.raycast=()=>{};g.add(leaves,petals);
+    g.traverse(q=>{if(q.isMesh){q.castShadow=q.receiveShadow=true;}});
+    petals.receiveShadow=false;leaves.castShadow=true;
+    return g;
+  }
+  // 旅人蕉:葉子排成一把大扇子。扇面朝 +z;葉片邊緣有幾道被風吹開的裂口
+  let bladeG=null;
+  function travellers(height=5.2,k=0){
+    const g=new THREE.Group(),H=2.5;g.scale.setScalar(height/5.2);
+    { const N=26,M=14,pos=[],col=[],idx=[],c=new THREE.Color();
+      for(let i=0;i<=N;i++){const t=i/N,ring=(t*6)%1,r=(.25+.13*Math.exp(-t*8)-.03*t)*(.92+.13*ring);
+        for(let j=0;j<=M;j++){const a=j/M*6.2832;pos.push(Math.cos(a)*r,H*.92*t,Math.sin(a)*r);c.setHSL(.088,.24,.46+.12*ring);col.push(c.r,c.g,c.b);}}
+      for(let i=0;i<N;i++)for(let j=0;j<M;j++){const a=i*(M+1)+j,b=a+M+1;idx.push(a,b,a+1,b,b+1,a+1);}
+      const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));geo.setAttribute("color",new THREE.Float32BufferAttribute(col,3));geo.setIndex(idx);geo.computeVertexNormals();g.add(new THREE.Mesh(geo,skin)); }
+    if(!bladeG){const N=44,M=6,pos=[],idx=[];      // 上下兩面做成有厚度的一片,從原點往 +y 長
+      for(const s of [1,-1])for(let i=0;i<=N;i++){const u=i/N,w=Math.pow(Math.sin(Math.PI*Math.min(1,.05+.95*Math.pow(u,.82))),.62),cut=[.27,.44,.60,.76].some((q,n)=>Math.abs(u-q-(n%2)*.02)<.012)?.45:1;
+        for(let j=0;j<=M;j++){const v=j/M*2-1,e=1-Math.pow(Math.abs(v),4);pos.push(v*w*(Math.abs(v)>.5?Math.max(cut,.5/Math.abs(v)):1),u,s*.11*e*Math.sqrt(w)+.34*v*v*w+.5*u*u);}}
+      const W=M+1,K=(N+1)*W;for(let i=0;i<N;i++)for(let j=0;j<M;j++){const a=i*W+j,b=a+W;idx.push(a,a+1,b,b,a+1,b+1,K+a,K+b,K+a+1,K+b,K+b+1,K+a+1);}
+      bladeG=new THREE.BufferGeometry();bladeG.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));bladeG.setIndex(idx);bladeG.computeVertexNormals();}
+    const F=13,blades=new THREE.InstancedMesh(bladeG,new THREE.MeshStandardMaterial({roughness:.62,side:THREE.DoubleSide}),F),stems=new THREE.InstancedMesh(new THREE.CylinderGeometry(.55,1,1,7).translate(0,.5,0),new THREE.MeshStandardMaterial({roughness:.7}),F*2),o=new THREE.Object3D(),c=new THREE.Color();
+    for(let f=0;f<F;f++){const e=f/(F-1)*2-1,a=e*1.06+(rand()-.5)*.03,L=1.28-.14*e*e+rand()*.08,s=f%2?1:-1,x0=Math.sin(a)*.10,y0=H*.84-.16*Math.abs(e),z0=s*.035;
+      o.rotation.set(0,0,-a);
+      o.position.set(x0,y0,z0);o.scale.set(.085,L,.07);o.updateMatrix();stems.setMatrixAt(f*2,o.matrix);stems.setColorAt(f*2,c.setHSL(.20,.40,.56));
+      const px=x0+Math.sin(a)*L,py=y0+Math.cos(a)*L,B=1.42-.22*e*e+rand()*.1;
+      o.position.set(px-Math.sin(a)*.05,py-Math.cos(a)*.05,z0);o.scale.set(.27,B,.20);o.updateMatrix();blades.setMatrixAt(f,o.matrix);blades.setColorAt(f,c.setHSL(.30+rand()*.035,.44+rand()*.08,.37+rand()*.07));
+      o.scale.set(.036,B*.5,.036);o.updateMatrix();stems.setMatrixAt(f*2+1,o.matrix);stems.setColorAt(f*2+1,c.setHSL(.20,.45,.62));}
+    blades.raycast=stems.raycast=()=>{};g.add(stems,blades);
+    g.traverse(q=>{if(q.isMesh){q.castShadow=q.receiveShadow=true;}});
     return g;
   }
   // 乾砌石牆:三層不規則的石頭,頂上一排直立的石片。gap 是橋頭留的缺口
@@ -564,7 +657,7 @@ function createClaySet(THREE){
       if(ok(x,z))list.push([x,z,edge?1.25:.62+rand()*.4]);
     }
     const mesh=new THREE.InstancedMesh(g,new THREE.MeshStandardMaterial({roughness:1}),list.length),o=new THREE.Object3D(),c=new THREE.Color();
-    list.forEach(([x,z,s],i)=>{o.position.set(x,.03,z);o.rotation.y=rand()*6;o.scale.set(s*1.2,s,s*1.2);o.updateMatrix();mesh.setMatrixAt(i,o.matrix);mesh.setColorAt(i,c.setHSL(.225+rand()*.045,.44+rand()*.12,.27+rand()*.12));});
+    list.forEach(([x,z,s],i)=>{o.position.set(x,.03,z);o.rotation.y=rand()*6;o.scale.set(s*1.2,s,s*1.2);o.updateMatrix();mesh.setMatrixAt(i,o.matrix);mesh.setColorAt(i,c.setHSL(.275+rand()*.045,.42+rand()*.12,.38+rand()*.13));});
     mesh.receiveShadow=true;mesh.raycast=()=>{};return mesh;
   }
   // 石砌牆面的貼圖(馬廄):灰褐色的石頭、深色的縫
@@ -584,13 +677,13 @@ function createClaySet(THREE){
   }
   // 廣場:一塊塊壓平的黏土石板,圍成一圈一圈
   function cobbles(c,w,h){
-    c.fillStyle="#8d7650";c.fillRect(0,0,w,h);c.translate(w/2,h/2);const R=w/2;
+    c.fillStyle="#bfa987";c.fillRect(0,0,w,h);c.translate(w/2,h/2);const R=w/2;
     for(let ring=0;ring<7;ring++){
       const r0=ring*R/7,r1=(ring+1)*R/7,n=ring?Math.round(ring*6.2):1;
       for(let i=0;i<n;i++){
         const a=(i+ring*.37)/n*6.2832,s=3.1416/n-.022*7/(ring+1)*.62;
         const path=k=>{c.beginPath();if(ring){c.arc(0,0,r1-3-k,a-s,a+s);c.arc(0,0,r0+3+k,a+s,a-s,true);}else c.arc(0,0,r1-3-k,0,7);c.closePath();};
-        const l=66+rand()*13,t=30+rand()*8;c.lineJoin="round";
+        const l=73+rand()*10,t=32+rand()*8;c.lineJoin="round";
         c.fillStyle=c.strokeStyle=`hsl(${t} 30% ${l*.82}%)`;c.lineWidth=5;path(4);c.fill();c.stroke();c.fillStyle=c.strokeStyle=`hsl(${t} 34% ${l}%)`;c.lineWidth=4;path(7);c.fill();c.stroke();
       }
     }
@@ -614,5 +707,5 @@ function createClaySet(THREE){
     })(root);
   }
   function step(){wind.value=tick()/12%1000;boil.value=Math.floor(performance.now()/250)%3;}
-  return {puppet,hen,tree,stoneWall,tufts,masonry,cobbles,dress,eyeball,step,noise,part,skins,clayMaterial};
+  return {puppet,hen,tree,palm,frangipani,travellers,stoneWall,tufts,masonry,cobbles,dress,eyeball,step,noise,part,skins,clayMaterial};
 }
