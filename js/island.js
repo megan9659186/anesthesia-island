@@ -4,7 +4,7 @@
 "use strict";
 /* 網站版本:每次更新網站,這個數字和 index.html 裡所有的 ?v= 一起加 1。
    瀏覽器若拿暫存的舊首頁配新程式,兩個數字會對不起來(以前會變成 3D 開不了):停用離線暫存、換一個網址重抓首頁;每次開啟最多重抓一次,遊戲紀錄不受影響。 */
-const BUILD=6;
+const BUILD=7;
 { const got=+(/[?&]v=(\d+)/.exec(document.currentScript&&document.currentScript.src||"")||[])[1]||0, u=new URL(location.href), again=u.searchParams.has("fresh");
   if(again){ u.searchParams.delete("fresh"); try{ history.replaceState(null,"",u); }catch(e){} fetch(u,{cache:"reload"}).catch(()=>{}); }      // 順便把暫存的舊首頁換掉,下次就不用再重抓
   else if(got!==BUILD&&navigator.onLine&&location.protocol.startsWith("http")){
@@ -2088,6 +2088,7 @@ async function buildWorld(){
   }
 
   /* ---------- nurse anesthetist ---------- */
+  const SHIN=.46, _ftq=new THREE.Quaternion(), _fty=new THREE.Vector3(0,1,0);      // SHIN:大腿、小腿的長度
   // NS:小麻的身高,每座島、農場、馬廄、小木屋、手術室、小船都一樣大(配合她的東西——躺椅、升降椅、衝浪板——用 NK 一起縮放);MK:超市整棟店、桌椅放大的倍數(店裡的尺寸是照身高 .62 的小麻畫的,放大後她進店不用縮小)
   const NS=.95, NK=NS/1.35, MK=NS/.62; const nurse=buildNurse(); nurse.userData.setLook(LOOK); nurse.userData.nurseHit=true; nurse.scale.setScalar(NS); scene.add(nurse);
   // 模擬手術室(含恢復室)裡:小麻不能自己走出去,要按「🚪 離開模擬手術室」;在裡面不吃零食,垃圾也暫停被海鷗、海龜吃掉
@@ -2096,18 +2097,21 @@ async function buildWorld(){
   const inSuite=()=>ISL[3].room.inside(nurse.position)||ISL[3].room.inPacu(nurse.position);
   const orLocked=(to)=>inSuite()&&!leavingOR&&!(to&&suiteP(to));
   const lockMsg=(id)=>id?window.__skillLock(id):toast("🏥 在模擬手術室裡喔!要出去請按「🚪 離開模擬手術室」");   // 有 id:技能還沒解鎖的提示
+  /* 膝蓋彎 k(弧度):小腿往後折,腳掌轉回水平、腳尖微微朝外,平平踩在地上 */
+  function bendKnees(ud,k){ ud.knee=k; ud.legs.forEach((h,i)=>{ const K=h.userData.knee, F=h.userData.foot; K.rotation.x=k; if(k<.001){ F.quaternion.identity(); return; }
+    F.quaternion.copy(ud.body.quaternion).multiply(h.quaternion).multiply(K.quaternion).invert().multiply(_ftq.setFromAxisAngle(_fty,(i?1:-1)*.16*k)); }); }
   function buildNurse(prof){
     const n=new THREE.Group(); const SKIN=0xFFDCC8, SCRUB=0x7EC4CF, SCRUB2=0x63B0BD, CAP=0x5DAE8B;
     const body=new THREE.Group(); n.add(body);
     const cap=(r,len,c)=>new THREE.Mesh(new THREE.CapsuleGeometry(r,len,6,14),M(c));
     // legs + shoes
-    const legs=[];
-    for(const sx of [-.28,.28]){ const hip=new THREE.Group(); hip.position.set(sx,1.05,0); const lg=cap(.2,.62,SCRUB2); lg.position.y=-.45; hip.add(lg);
-      const sh=new THREE.Mesh(new RoundedBoxGeometry(.34,.2,.52,2,.08),M(0xFFFFFF)); sh.position.set(0,-.92,.08); hip.add(sh); body.add(hip); legs.push(hip); }
+    const legs=[], legMeshes=[], shoes=[];
+    for(const sx of [-.28,.28]){ const hip=new THREE.Group(); hip.position.set(sx,1.05,0); const knee=new THREE.Group(), foot=new THREE.Group(); knee.position.y=-SHIN; foot.position.y=-SHIN; hip.add(knee); knee.add(foot);      // 大腿、小腿兩段在膝蓋相接,站直時看起來是一整條
+      const lg=cap(.2,.32,SCRUB2), lo=new THREE.Mesh(lg.geometry,lg.material); lg.position.y=-.30; lo.position.y=-.15; hip.add(lg); knee.add(lo); legMeshes.push(lg,lo);
+      const sh=new THREE.Mesh(new RoundedBoxGeometry(.34,.2,.52,2,.08),M(0xFFFFFF)); sh.position.set(0,0,.08); foot.add(sh); shoes.push(sh); hip.userData.knee=knee; hip.userData.foot=foot; body.add(hip); legs.push(hip); }
     // torso (scrub top) with V neck and pocket
     const torso=new THREE.Mesh(new RoundedBoxGeometry(1.15,1.05,.72,4,.28),M(SCRUB)); torso.position.y=1.6; body.add(torso);
     const vneck=new THREE.Mesh(new THREE.CircleGeometry(.2,3),M(SKIN)); vneck.position.set(0,1.98,.365); vneck.rotation.z=-Math.PI/2; vneck.scale.set(1,1.3,1); body.add(vneck);
-    const legMeshes=legs.map(h=>h.children[0]), shoes=legs.map(h=>h.children[1]);
     const pocket=new THREE.Mesh(new RoundedBoxGeometry(.3,.26,.04,2,.03),M(SCRUB2)); pocket.position.set(-.3,1.55,.37); body.add(pocket);
     const pen=new THREE.Mesh(new THREE.CylinderGeometry(.025,.025,.3,6),M(0xE46F8E)); pen.position.set(-.36,1.66,.39); body.add(pen);
     // badge
@@ -2262,7 +2266,7 @@ async function buildWorld(){
     const trunks=[], shorts=[], feet=[];
     legs.forEach(h=>{ const t=new THREE.Mesh(new THREE.CylinderGeometry(.235,.225,.3,14),M(0x2B4C7E,{roughness:.5})); t.position.y=-.1; t.visible=false; h.add(t); trunks.push(t);
       const sh2=new THREE.Mesh(new THREE.CylinderGeometry(.25,.235,.46,14),M(0xD9C08A,{roughness:.8})); sh2.position.y=-.18; sh2.visible=false; h.add(sh2); shorts.push(sh2);
-      const f=new THREE.Mesh(new RoundedBoxGeometry(.26,.14,.4,2,.06),skinM); f.position.set(0,-.94,.08); f.visible=false; h.add(f); feet.push(f); });
+      const f=new THREE.Mesh(new RoundedBoxGeometry(.26,.14,.4,2,.06),skinM); f.position.set(0,-.02,.08); f.visible=false; h.userData.foot.add(f); feet.push(f); });
     // swim cap + goggles resting on the forehead
     const shades=new THREE.Group(); shades.visible=false; head.add(shades);
     { const lensM=new THREE.MeshPhysicalMaterial({color:0x1A1A22,roughness:.08,metalness:.3,clearcoat:1}), frameM=M(0xE46F8E,{roughness:.4});
@@ -2320,7 +2324,7 @@ async function buildWorld(){
       capAll.visible=sc; steth.visible=sc; badge.visible=sc; pen.visible=sc; pocket.visible=sc; vneck.visible=!sw;
       torso.material=sw?swimM:hw?floralM:scrubM; [armR.up,armL.up].forEach(u=>u.material=sw?skinM:hw?floralM:scrubM);
       legMeshes.forEach(l=>l.material=sc?scrub2M:skinM);
-      shoes.forEach(x=>{ x.visible=!sw; x.material=hw?sandalM:shoeM; x.scale.y=hw?.45:1; x.position.y=hw?-.98:-.92; });
+      shoes.forEach(x=>{ x.visible=!sw; x.material=hw?sandalM:shoeM; x.scale.y=hw?.45:1; x.position.y=hw?-.06:0; });
       feet.forEach(f=>f.visible=sw); trunks.forEach(t=>t.visible=sw); shorts.forEach(t=>t.visible=hw);
       swimCap.visible=sw; hat.visible=hw; lei.visible=hw; ETT.visible=sc; TW.visible=sc; }
     const setCap=(g)=>{ goldCap=!!g; paintCap(); };
@@ -4839,7 +4843,7 @@ async function buildWorld(){
   const patting=()=>!!PAT&&(walk?walk.onArrive===PAT.cb:!!BUSY&&BUSY.k==="stroke");
   function patPoint(A,v){ if(A.backPoint) return A.backPoint(v); if(A.patPoint) return A.patPoint(v); const f=A.g.rotation.y; return v.set(A.g.position.x+Math.sin(f)*A.r*.6,A.g.position.y+A.h*.72,A.g.position.z+Math.cos(f)*A.r*.6); }
   function strokeStart(A){ const g=A.g; faceTo(g); setTools(false); FARM.animalHold(g,5.2); mode="busy"; ranchGreeting(A);
-    const f=new THREE.Vector3(g.position.x-nurse.position.x,0,g.position.z-nurse.position.z).normalize(), yaw=Math.atan2(f.x,f.z), tiny=!!A.backPoint, gap=tiny?(A.k==="hen"?1.22:1.38):A.r+(A.k==="cow"||A.k==="donkey"?.80:.62);      // tiny:兔子和雞,小麻跪坐在旁邊拍牠的背
+    const f=new THREE.Vector3(g.position.x-nurse.position.x,0,g.position.z-nurse.position.z).normalize(), yaw=Math.atan2(f.x,f.z), tiny=!!A.backPoint, gap=tiny?(A.k==="hen"?1.02:1.14):A.r+(A.k==="cow"||A.k==="donkey"?.80:.62);      // tiny:兔子和雞,小麻蹲在旁邊拍牠的背
     const mid=g.position.clone().addScaledVector(f,tiny?-.62:-gap+A.r+.1).setY(TOP+(tiny?1.05:1.55)); let d=fitDist(tiny?1.75:A.r+1.25,tiny?1.75:2.45), y=mid.y+d*.2;
     // 側面、稍微偏向小麻的正面優先,看得到表情和手
     const sides=[...(tiny?[yaw-1.2,yaw+1.2]:[]),yaw-1.35,yaw+1.35,yaw-1.05,yaw+1.05,yaw-1.6,yaw+1.6,yaw-.8,yaw+.8,yaw-1.85,yaw+1.85,yaw-.5,yaw+.5,yaw-2.1,yaw+2.1];
@@ -4853,23 +4857,32 @@ async function buildWorld(){
       if(hide){ if(o.g.visible){ o.g.visible=false; o.veil=true; } } else if(o.veil){ o.g.visible=true; o.veil=false; } } };
   function strokeEnd(){ const ud=nurse.userData; if(BUSY&&BUSY.A) BUSY.A.pose=null; unveil(null,false); BUSY=null; PAT=null; if(mode==="busy") mode="idle"; ud.body.position.set(0,0,0); ud.body.rotation.set(0,0,0); ud.head.rotation.x=0; ud.legs.forEach(l=>l.rotation.set(0,0,0));
     ud.armR.sh.rotation.set(-.5,0,.12); ud.armR.fore.rotation.set(-.4,0,0); ud.armL.sh.rotation.set(-.5,0,-.12); ud.armL.fore.rotation.set(-.4,0,0); wanderT=Math.max(wanderT,4); }
-  // 跪坐:膝蓋著地、小腿收在身後。腿沒有膝關節,蹲低時腿往前伸會插進地裡或穿過前面的東西,所以低的姿勢都用這個
-  function kneel(e,lean=.24,open=.10){ const ud=nurse.userData; ud.body.position.y=-.79*e; ud.body.rotation.set(lean*e,0,0); ud.legs.forEach((n,i)=>n.rotation.set((1.54-lean)*e,0,(i?1:-1)*open*e)); }
+  /* 蹲下:腳掌踩在原地不動,屁股往後往下坐、膝蓋往前往外彎,身體微微前傾(不要用跪的)。e:0 站直~1 蹲到底。
+     從腳踝和髖部的位置反推大腿、膝蓋的角度;每一格畫面都要呼叫,沒呼叫時 loop 會自動把膝蓋伸直。 */
+  function squat(e,lean=.34,open=.45){ const ud=nurse.userData, a=lean*e, H=1.05-.62*e, back=.24*e, f=open*e, C=Math.cos(f)**2, y=.13-H, q=(y*y+back*back)/(SHIN*SHIN);
+    const c=C>.9999?q/2-1:(-C+Math.sqrt(Math.max(0,C*C-(C-1)*(C+1-q))))/(C-1), k=Math.acos(THREE.MathUtils.clamp(c,-1,1));
+    let t=Math.atan2(back,y)-Math.atan2(-Math.sin(k),-Math.cos(f)*(1+Math.cos(k))); t=Math.atan2(Math.sin(t),Math.cos(t));
+    ud.body.position.set(0,H-1.05*Math.cos(a),-back-1.05*Math.sin(a)); ud.body.rotation.set(a,0,0); ud.legs.forEach((n,i)=>n.rotation.set(t-a,0,(i?1:-1)*f)); bendKnees(ud,k); ud.squat=true; }
+  // 手伸到 pt(世界座標)那裡:由肩膀、手肘的長度反推角度
+  const _kn=new THREE.Vector3();
+  function reach(side,pt,e){ const ud=nurse.userData, arm=ud[side], sg=side==="armR"?1:-1; ud.body.updateWorldMatrix(true,false);
+    _rv2.copy(ud.body.worldToLocal(pt)).sub(arm.sh.position); const L1=.55, L2=.60, len=THREE.MathUtils.clamp(_rv2.length(),.35,L1+L2-.02); _rv2.normalize();
+    const bend=Math.PI-Math.acos(THREE.MathUtils.clamp((L1*L1+L2*L2-len*len)/(2*L1*L2),-1,1)), back=Math.acos(THREE.MathUtils.clamp((L1*L1+len*len-L2*L2)/(2*L1*len),-1,1));
+    _rq2.setFromUnitVectors(_dn,_rv2).multiply(_ax.setFromAxisAngle(_xa,back)); arm.sh.rotation.set(-.3,0,.12*sg); arm.sh.quaternion.slerp(_rq2,e); arm.fore.rotation.set(-.3+(-bend+.3)*e,0,0); }
+  // 蹲著時沒在用的那隻手,放在膝蓋上
+  const restHand=(side,e)=>reach(side,nurse.localToWorld(_kn.set(side==="armR"?-.50:.50,.80,.36)),e);
   function strokeTick(B,dt){ const ud=nurse.userData, A=B.A, p=nurse.position, g=A.g.position, D=3.9, ease=Math.min(1,B.t/.55)*Math.min(1,Math.max(0,(D-B.t)/.4)), e=ease*ease*(3-2*ease);
     const dx=g.x-p.x, dz=g.z-p.z, l=Math.hypot(dx,dz)||1, step=Math.min(Math.max(0,l-B.gap),dt*2.4);
     if(step>.001){ const q={x:p.x+dx/l*step,z:p.z+dz/l*step}; if(walkingMap().clear(p,q)){ p.x=q.x; p.z=q.z; p.y=groundY(p.x,p.z); } else FARM.nudge(A,-dx/l*step*.7,-dz/l*step*.7); }
     tmpQ.setFromAxisAngle(up0,Math.atan2(dx,dz)); nurse.quaternion.slerp(tmpQ,Math.min(1,dt*8));
     const low=B.tiny?1:THREE.MathUtils.clamp((1.75-(patPoint(A,_pt).y-p.y))/.75,0,1);      // 動物越矮,彎得越低
-    if(B.tiny) patPoint(A,_pt); B.kneel??=B.tiny||low>.45;
-    if(B.kneel){ kneel(e); ud.head.rotation.x=.10*e; }
+    if(B.tiny) patPoint(A,_pt); B.squat??=B.tiny||low>.45;
+    if(B.squat){ squat(e,.50); ud.head.rotation.x=.10*e; }
     else { const a=(.10+.5*low)*e; ud.body.position.set(0,1.05*(1-Math.cos(a)),-1.05*Math.sin(a)); ud.body.rotation.set(a,0,0); ud.head.rotation.x=.10*low*e; ud.legs.forEach(n=>n.rotation.set(-a,0,0)); }      // 站著彎腰,腳留在原地
     // 拍拍:手抬起來、落在頭上(兔子和雞是背上)
     const beat=Math.abs(Math.sin(Math.max(0,B.t-.5)*5.2)); _pt.y+=B.tiny?.05+beat*.15:.07+beat*.20; _pt.x-=dx/l*.03; _pt.z-=dz/l*.03;
-    ud.body.updateWorldMatrix(true,false); const arm=ud[B.side], rest=ud[B.side==="armR"?"armL":"armR"], sg=B.side==="armR"?1:-1;
-    _rv2.copy(ud.body.worldToLocal(_pt)).sub(arm.sh.position); const L1=.55, L2=.60, len=THREE.MathUtils.clamp(_rv2.length(),.35,L1+L2-.02); _rv2.normalize();
-    const bend=Math.PI-Math.acos(THREE.MathUtils.clamp((L1*L1+L2*L2-len*len)/(2*L1*L2),-1,1)), back=Math.acos(THREE.MathUtils.clamp((L1*L1+len*len-L2*L2)/(2*L1*len),-1,1));
-    _rq2.setFromUnitVectors(_dn,_rv2).multiply(_ax.setFromAxisAngle(_xa,back)); arm.sh.rotation.set(-.3,0,.12*sg); arm.sh.quaternion.slerp(_rq2,e); arm.fore.rotation.set(-.3+(-bend+.3)*e,0,0);
-    rest.sh.rotation.set(-.25-.35*low*e,0,-.16*sg); rest.fore.rotation.set(-.35,0,0);
+    const rest=ud[B.side==="armR"?"armL":"armR"], sg=B.side==="armR"?1:-1; reach(B.side,_pt,e);
+    rest.sh.rotation.set(-.25-.35*low*e,0,-.16*sg); rest.fore.rotation.set(-.35,0,0); if(B.squat) restHand(B.side==="armR"?"armL":"armR",e);
     if(B.hearts<2&&B.t>.9+B.hearts*1.4){ B.hearts++; floatIcon("💗",new THREE.Vector3(g.x,g.y+A.h+.35,g.z)); }
     unveil(A,B.t>.35); if(B.t>D){ strokeEnd(); faceCamera=true; } }
   function animalAt(g){ if(!FARM) return; const A=FARM.animalHold(g,20); if(!A) return; prep(); watchedAnimal=A; hideOrb(); snackStop(); danceT=0; viewIsl=FARM.I.i; faceCamera=false; ranchCam(g.position,A);
@@ -4980,8 +4993,10 @@ async function buildWorld(){
         while(FALLEN.length>30){ const o=FALLEN.shift(); scene.remove(o); }
         toast(`🌿 搖呀搖~ 掉下 ${n} ${dropOf(tr)[1]}${dropOf(tr)[0]}${leaf?"和一片葉子":""}!`); react("right"); }
       if(B.t>1.7){ BUSY=null; mode="idle"; faceCamera=true; ud.body.rotation.x=0; ud.armR.sh.rotation.set(-.95,0,.12); ud.armR.fore.rotation.x=-.75; ud.armL.sh.rotation.set(-.85,0,-.12); ud.armL.fore.rotation.x=-.85; } return; }
-    if(B.k==="pet"){ const T=B.T, e=Math.min(1,B.t/.35)*Math.min(1,Math.max(0,(2.8-B.t)/.3)); kneel(e*e*(3-2*e),.3); ud.head.rotation.x=.12*e;
-      ud.armR.sh.rotation.set(-1.25,0,.1); ud.armR.fore.rotation.x=-.25+Math.sin(tt*7)*.3; ud.armL.sh.rotation.set(-.4,0,-.15); ud.armL.fore.rotation.x=-.5; T.happy=B.t>.5;
+    if(B.k==="pet"){ const T=B.T, e0=Math.min(1,B.t/.45)*Math.min(1,Math.max(0,(2.8-B.t)/.35)), e=e0*e0*(3-2*e0), g=T.g.position, p=nurse.position, dx=g.x-p.x, dz=g.z-p.z, l=Math.hypot(dx,dz)||1, step=Math.min(Math.max(0,l-1.58),dt*1.6);
+      if(step>.001){ const q={x:p.x+dx/l*step,z:p.z+dz/l*step}; if(walkingMap().clear(p,q)){ p.x=q.x; p.z=q.z; p.y=groundY(p.x,p.z); } }      // 靠近一點,手才摸得到龜殼
+      squat(e,.50); ud.head.rotation.x=-.04*e; const pat=Math.sin(tt*6);
+      reach("armR",_pt.set(g.x-dx/l*(.62+pat*.06)+dz/l*.12,g.y+.90+Math.max(0,pat)*.05,g.z-dz/l*(.62+pat*.06)-dx/l*.12),e); restHand("armL",e); T.happy=B.t>.5;
       if(!B.said&&B.t>.6){ B.said=true; const gift=Math.random()<.25; const msgs=["海龜開心地伸長脖子!","海龜眯起眼睛,好舒服~","海龜對小麻笑了一下!"];
         if(gift){ const pool=["貝殼","海星","珍珠","小蝦"]; const it=COL_BY[pool[Math.floor(Math.random()*pool.length)]]; const bag=bagAdd(it.n); toast(`🐢 摸摸海龜~ 牠送小麻一個禮物:${it.ic} ${it.n}!<small>(${bag})</small>`,"coin"); }
         else toast("🐢 摸摸海龜~ "+msgs[Math.floor(Math.random()*msgs.length)]); react("right"); }
@@ -5096,7 +5111,7 @@ async function buildWorld(){
     ud.armL.sh.rotation.set(-.85*(1-e)-(a*.55)*e+.35*up,0,-.12-.12*e); ud.armL.fore.rotation.x=-.85*(1-e)-.5*e; }
   function endPick(){ const ud=nurse.userData; ud.body.position.z=0; ud.legs.forEach(l=>l.rotation.set(0,0,0)); ud.head.rotation.set(0,0,0); ud.armR.fore.rotation.x=-.75; ud.armL.fore.rotation.x=-.85; BUSY=null; PICKING=null; mode="idle"; faceCamera=true; ud.body.position.y=0; ud.body.rotation.x=0; ud.armR.sh.rotation.set(-.95,0,.12); ud.armL.sh.rotation.set(-.85,0,-.12); }
   function sandTick(dt,tt){ if(!SAND||walk) return; const S=SAND, ud=nurse.userData; S.t+=dt;
-    kneel(1,.3);
+    squat(1);
     ud.armR.sh.rotation.set(-1.1+Math.sin(tt*9)*.35,0,.3); ud.armL.sh.rotation.set(-1.1-Math.sin(tt*9)*.35,0,-.3); ud.armR.fore.rotation.x=-.6; ud.armL.fore.rotation.x=-.6;
     if(!S.cur&&S.t>.6){ const kind=SANDKINDS[S.n%SANDKINDS.length]; const g=kind[1](); const cp=S.castle.position, I=islandAt(cp);
       const out=new THREE.Vector3(cp.x-I.c.x,0,cp.z-I.c.z).normalize(); let slots=[70,-70,120,-120,25,-25,160,-160].map(d=>{ const a=d*Math.PI/180; return new THREE.Vector3(cp.x+(out.x*Math.cos(a)-out.z*Math.sin(a))*3.3,0,cp.z+(out.x*Math.sin(a)+out.z*Math.cos(a))*3.3); })
@@ -5390,7 +5405,7 @@ async function buildWorld(){
     faceCamera=false; route(pts,()=>{ holdIV=true; setTools(false); mode="idle"; faceCamera=true; wanderT=1.2; }); }
   function goHut(instant){ releaseIV();
     const done=()=>{ inHut=true; mode="hut"; faceCamera=false; nurse.quaternion.setFromAxisAngle(up0,0); };
-    if(instant){ nurse.position.copy(HUT.inside); done(); return; }
+    if(instant){ nurse.position.copy(HUT.inside); nurse.position.y=groundY(HUT.inside.x,HUT.inside.z); done(); return; }
     if(inHut) return; route([...pathTo(HUT.door), HUT.inside.clone()], done); }
   function goFront(){ route(pathTo(HUT.front),()=>{ mode="idle"; faceCamera=true; }); }
   ENV.onChange=()=>{ if(focus||OFF||FISH||SAND||BUSY) return; if(ENV.raining()){ if(islandAt(nurse.position).i===0) goHut(); } else if(inHut) goFront(); };
@@ -5693,7 +5708,7 @@ async function buildWorld(){
       if(key!==orFK){ orFK=key; const w=stage.clientWidth,h=stage.clientHeight; if((ph>0||menuSpace)&&w&&h) camera.setViewOffset(w,h,menuSpace/2,Math.min(ph,h*.6)*.5,w,h); else camera.clearViewOffset(); camera.updateProjectionMatrix();
         if(viewIsl===3&&!focus&&!OFF){ const hv=homeView(); tweenCam(hv.pos,hv.tgt,600); } } }
     // walking
-    const ud=nurse.userData;
+    const ud=nurse.userData; if(ud.squat){ ud.squat=false; bendKnees(ud,0); ud.body.position.z=0; }      // 蹲姿每格重算,沒在蹲就伸直
     if(ringT<1.2){ ringT+=dt; const q=Math.min(1,ringT/1.2); ring.scale.setScalar(.6+q*1.2); ring.material.opacity=.85*(1-q); }
     if(walk){ const W=walk, rem=W.total-W.s; W.v=Math.min(W.v+WALK_A*rdt, Math.min(W.vmax||WALK_V,STORE&&STORE.B.inside(nurse.position)?7.5:99), Math.sqrt(2*WALK_A*Math.max(rem,0))+.8); const before=W.s;
       // 每幀至多走到下一個轉角，不能切過轉角或因掉幀穿到牆另一邊。
@@ -5719,8 +5734,8 @@ async function buildWorld(){
       if(k>=1){ const cb=W.onArrive; walk=null; cb&&cb(); if(!walk){ ud.legs.forEach(l=>l.rotation.x=0); ud.body.position.y=0; } }
     } else {
       { const cr=inHut&&mode==="hut"; const kq=Math.min(1,dt*4); ud.cr=(ud.cr||0)+((cr?1:0)-(ud.cr||0))*kq; const c=ud.cr;   // 下雨:蹲在鍵盤架底下
-        ud.body.position.y=-.55*c+Math.sin(tt*2.2)*.04*(1-c); ud.legs.forEach((l,i)=>{ l.rotation.x=-.95*c; l.rotation.z=(i?-1:1)*.28*c; });
-        ud.body.rotation.x=.12*c; ud.head.rotation.x=-.1*c; }
+        if(c>.002) squat(c,.16); else { ud.body.position.y=0; ud.body.rotation.x=0; ud.legs.forEach(l=>l.rotation.set(0,0,0)); }
+        ud.body.position.y+=Math.sin(tt*2.2)*.04*(1-c); ud.head.rotation.x=-.1*c; }
       ud.head.rotation.z=Math.sin(tt*1.3)*.06;
       if(faceCamera && !(OFF&&OFF.v&&OFF.phase!=="call")){ const dx=camera.position.x-nurse.position.x, dz=camera.position.z-nurse.position.z; tmpQ.setFromAxisAngle(up,Math.atan2(dx,dz)); nurse.quaternion.slerp(tmpQ,Math.min(1,dt*5)); }
     }
@@ -5971,7 +5986,7 @@ async function buildWorld(){
     R={g,prof,lab,st:null,o:"scrub",f:"smile",lk:"",say:"",sayT:0}; REMOTE.set(id,R); remoteLab(R); }
   function netDel(id){ const R=REMOTE.get(id); if(!R) return; scene.remove(R.g); R.lab.remove(); REMOTE.delete(id); }
   function netUpd(id,d){ const R=REMOTE.get(id); if(!R) return; const A=(x,n)=>Array.isArray(x)&&x.length===n&&x.every(v=>Number.isFinite(+v))?x.map(Number):null;
-    const st={p:A(d.p,3),q:A(d.q,4),s:Number.isFinite(+d.s)?Math.max(.5,Math.min(2,+d.s)):NS,b:A(d.b,4),l:A(d.l,4),ar:A(d.ar,4),al:A(d.al,4),h:Number.isFinite(+d.h)?+d.h:0,
+    const st={p:A(d.p,3),q:A(d.q,4),s:Number.isFinite(+d.s)?Math.max(.5,Math.min(2,+d.s)):NS,b:A(d.b,4),l:A(d.l,4),ar:A(d.ar,4),al:A(d.al,4),k:A(d.k,2)||[0,0],h:Number.isFinite(+d.h)?+d.h:0,
       o:typeof d.o==="string"?d.o.slice(0,10):"scrub",f:typeof d.f==="string"?d.f.slice(0,12):"smile",a:typeof d.a==="string"?d.a.slice(0,20):""};
     if(!st.p||!st.q) return; const first=!R.st; if(first||Math.hypot(st.p[0]-R.st.p[0],st.p[2]-R.st.p[2])>.05) R.moved=performance.now(); if(first) R.skip=[{x:st.p[0],z:st.p[2]}]; R.st=st;
     if(first){ R.g.position.set(...st.p); R.g.quaternion.set(...st.q).normalize(); R.g.visible=true; R.lab.classList.remove("off"); }
@@ -5993,6 +6008,7 @@ async function buildWorld(){
       g.quaternion.slerp(_rq.set(...S.q).normalize(),k); g.scale.setScalar(L(g.scale.x,S.s));
       if(S.b){ u.body.position.y=L(u.body.position.y,S.b[0]); u.body.rotation.set(L(u.body.rotation.x,S.b[1]),L(u.body.rotation.y,S.b[2]),L(u.body.rotation.z,S.b[3])); }
       if(S.l) u.legs.forEach((lg,i)=>{ lg.rotation.x=L(lg.rotation.x,S.l[i*2]); lg.rotation.z=L(lg.rotation.z,S.l[i*2+1]); });
+      u.body.position.z=L(u.body.position.z,S.k[1]); bendKnees(u,L(u.knee||0,S.k[0]));
       [[u.armR,S.ar],[u.armL,S.al]].forEach(([a,v])=>{ if(!v) return; a.sh.rotation.set(L(a.sh.rotation.x,v[0]),L(a.sh.rotation.y,v[1]),L(a.sh.rotation.z,v[2])); a.fore.rotation.x=L(a.fore.rotation.x,v[3]); });
       u.head.rotation.y=L(u.head.rotation.y,S.h); u.faceTick(dt);
       if(R.sayT>0){ R.sayT-=dt; if(R.sayT<=0) remoteLab(R); }
@@ -6001,7 +6017,7 @@ async function buildWorld(){
   function netSelf(){ const ud=nurse.userData, b=ud.body, r=(v)=>Math.round(v*1000)/1000, q=nurse.quaternion, p=nurse.position, arm=(a)=>[a.sh.rotation.x,a.sh.rotation.y,a.sh.rotation.z,a.fore.rotation.x].map(r);
     const a=FISH?"🎣 釣魚中":OFF?({free:SNORKEL?"🤿 潛水中":"🏊 游泳中",swim:"🐬 騎海豚",hawaii:"⛵ 開帆船",surf:"🏄 衝浪中"}[OFF.kind]||"🏖️ 下班中"):danceT>0?"💃 跳舞中":ISL[3].room.inside(p)?"🏥 模擬開刀房":bookEl?"📖 看書中":LOUNGE?"🏖️ 躺椅休息":"";
     return {p:[r(p.x),r(p.y),r(p.z)],q:[r(q.x),r(q.y),r(q.z),r(q.w)],s:r(nurse.scale.x),b:[r(b.position.y),r(b.rotation.x),r(b.rotation.y),r(b.rotation.z)],
-      l:[ud.legs[0].rotation.x,ud.legs[0].rotation.z,ud.legs[1].rotation.x,ud.legs[1].rotation.z].map(r),ar:arm(ud.armR),al:arm(ud.armL),h:r(ud.head.rotation.y),o:ud.outfit,f:ud.face,a,i:islandAt(p).i,lk:ud.look,gd:gold,
+      l:[ud.legs[0].rotation.x,ud.legs[0].rotation.z,ud.legs[1].rotation.x,ud.legs[1].rotation.z].map(r),ar:arm(ud.armR),al:arm(ud.armL),k:[r(ud.knee||0),r(b.position.z)],h:r(ud.head.rotation.y),o:ud.outfit,f:ud.face,a,i:islandAt(p).i,lk:ud.look,gd:gold,
       c:NET.role==="host"?[camera.position.x,camera.position.y,camera.position.z,controls.target.x,controls.target.y,controls.target.z].map(r):undefined}; }
   // 黏土偶:其他八座島是沙灘(只有農場有草地),撒一點貝殼與小石頭,再把所有方塊、圓柱揉圓,換成手捏黏土
   if(clayIsle){
