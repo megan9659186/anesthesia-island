@@ -77,7 +77,21 @@ function createClaySet(THREE){
     return {solid,cuts,paints,slabs,field:(x,y,z)=>blend(solid,cuts,slabs,x,y,z)};
   }
   // coat:{length 毛長, comb 毛順的方向, bare 不長毛的圓球[[x,y,z,r]]};每一塊可以用 fur 指定自己的毛長
-  function sculpt(list,res=44,coat=null){
+  const store=window.clayStore;
+  function sculpt(list,res=44,coat=null){       // 算過的造型存在瀏覽器裡(js/clay-store.js),第二次開啟直接拿出來
+    const key=store&&store.key(list,res,coat);let a=store&&store.get(key);
+    if(!a){a=carve(list,res,coat);if(store)store.put(key,a);}
+    const g=new THREE.BufferGeometry(),set=(name,array,size)=>g.setAttribute(name,new THREE.BufferAttribute(array,size));
+    set("position",a.P,3);set("normal",a.N,3);set("color",a.C,3);set("slab",a.L,1);set("slabHue",a.H,3);
+    g.setIndex(new THREE.BufferAttribute(a.I,1));
+    if(coat){
+      const K=new Float32Array(a.P.length),c=V(...coat.comb).normalize();
+      for(let i=0;i<K.length;i+=3){K[i]=c.x;K[i+1]=c.y;K[i+2]=c.z;}
+      set("fur",a.F,1);set("comb",K,3);
+    }
+    return g;
+  }
+  function carve(list,res,coat){
     const {solid,cuts,paints,slabs}=shape(list);
     const lo=[1e3,1e3,1e3],hi=[-1e3,-1e3,-1e3];
     for(const p of solid)for(let i=0;i<3;i++)for(const [t,r] of [[0,p.ra],[1,p.rb]]){
@@ -160,19 +174,10 @@ function createClaySet(THREE){
         F[i/3]=len;
       }
     }
-    const g=new THREE.BufferGeometry();
-    g.setAttribute("position",new THREE.Float32BufferAttribute(P,3));
-    g.setAttribute("normal",new THREE.BufferAttribute(N,3));
-    g.setAttribute("color",new THREE.BufferAttribute(C,3));
-    g.setAttribute("slab",new THREE.BufferAttribute(L,1));g.setAttribute("slabHue",new THREE.BufferAttribute(H,3));
-    g.setIndex(index);
-    if(coat){
-      const K=new Float32Array(P.length),c=V(...coat.comb).normalize();
-      for(let i=0;i<P.length;i+=3){K[i]=c.x;K[i+1]=c.y;K[i+2]=c.z;}
-      g.setAttribute("fur",new THREE.BufferAttribute(F,1));g.setAttribute("comb",new THREE.BufferAttribute(K,3));
-    }
-    return g;
+    const out={P:new Float32Array(P),N,C,L,H,I:P.length/3>65535?new Uint32Array(index):new Uint16Array(index)};if(coat)out.F=F;
+    return out;
   }
+  if(store)store.version([prepare,reach,wobble,blend,shape,carve,THREE.REVISION].join());      // 算法一改,存過的造型就作廢
 
   /* ---------- 毛髮 ----------
      絨毛:同一個外形往外長出很多層,每一層只留下一根根毛的橫切面,疊起來就是蓬蓬的毛;離鏡頭遠的動物少畫幾層。

@@ -4,7 +4,7 @@
 "use strict";
 /* 網站版本:每次更新網站,這個數字和 index.html 裡所有的 ?v= 一起加 1。
    瀏覽器若拿暫存的舊首頁配新程式,兩個數字會對不起來(以前會變成 3D 開不了):停用離線暫存、換一個網址重抓首頁;每次開啟最多重抓一次,遊戲紀錄不受影響。 */
-const BUILD=8;
+const BUILD=9;
 { const got=+(/[?&]v=(\d+)/.exec(document.currentScript&&document.currentScript.src||"")||[])[1]||0, u=new URL(location.href), again=u.searchParams.has("fresh");
   if(again){ u.searchParams.delete("fresh"); try{ history.replaceState(null,"",u); }catch(e){} fetch(u,{cache:"reload"}).catch(()=>{}); }      // 順便把暫存的舊首頁換掉,下次就不用再重抓
   else if(got!==BUILD&&navigator.onLine&&location.protocol.startsWith("http")){
@@ -1061,7 +1061,7 @@ function closeBook(){ if(!bookEl) return; bookEl.remove(); bookEl=null; document
 /* ================= 3D world ================= */
 let world=null;
 try{ world = await buildWorld(); window.__world=world; try{ window.__pickFace(localStorage.getItem("island-face")||"auto",true); if(localStorage.getItem("island-gold")==="1"&&hasSkill("gold")) world.toggleGold(true); }catch(e){} }
-catch(err){ console.error(err); $("loading").textContent="這台裝置無法顯示 3D 島嶼,已切換到書目清單。"; setTimeout(()=>setView("list"),1200); }
+catch(err){ console.error(err); window.fontGo&&window.fontGo(); $("loading").textContent="這台裝置無法顯示 3D 島嶼,已切換到書目清單。"; setTimeout(()=>setView("list"),1200); }
 setTimeout(qbankLoad,1500);
 const startIsland=Number(new URLSearchParams(location.search).get("island"));
 if(world&&!location.hash&&Number.isInteger(startIsland)&&startIsland>0&&startIsland<ISLAND_DEF.length)world.goIsland(startIsland,true);
@@ -1072,11 +1072,13 @@ else if(h0.startsWith("#d-") && sysById[h0.slice(3)] && world) world.goDistrict(
 else if(h0.startsWith("#o-") && sysById[h0.slice(3)]){ if(world) world.goDistrict(h0.slice(3),"ov-"+h0.slice(3),true); else openOverview(h0.slice(3)); }
 
 async function buildWorld(){
-  const fontsIn=(async()=>{ await window.fontCss; await Promise.all([document.fonts.load('400 40px "Huninn"'),document.fonts.load('700 40px "Noto Sans TC"'),document.fonts.load('700 40px "Noto Serif TC"')]); })().catch(()=>{}), fontWait=new Promise(r=>setTimeout(r,2500));   // 字型和 three.js 同時下載,最多等 2.5 秒
+  const fontsIn=window.fontCss.then(()=>{ void document.body.offsetWidth; return new Promise(r=>setTimeout(r,50)); });   // 等瀏覽器把字型登記好,document.fonts 才查得到
+  // 不等字型:島先出現,招牌先用手機內建的字畫,字型到了再重畫(見下面的 tex)
   const THREE = await import("three");
   const {OrbitControls} = await import("../three/examples/jsm/controls/OrbitControls.js");
   const {RoundedBoxGeometry} = await import("../three/examples/jsm/geometries/RoundedBoxGeometry.js");
-  await Promise.race([fontsIn,fontWait]);
+  window.fontGo&&window.fontGo();   // 程式都到了,趁著蓋島的時候下載字型
+  if(styleKind==="stopmotion"&&window.clayStore) await window.clayStore.ready;   // 上次算好的黏土造型(通常在下載 three.js 時就讀好了)
 
   const stage=$("stage");
   const renderer=new THREE.WebGLRenderer({antialias:false,alpha:true});      // 反鋸齒在 js/ink-world.js 的畫布(4 倍取樣)裡做;最後貼到畫面上只是一張平面圖,再做一次是白費力氣
@@ -1248,7 +1250,20 @@ async function buildWorld(){
   const grass=new THREE.Mesh(new THREE.CircleGeometry(R-.6,128),SANDTX.mat(SANDY(0xFFFFFF),R)); scene.add(SANDTX.wet(new THREE.Vector3(0,0,0),R,0xEED9B8)); grass.rotation.x=-Math.PI/2; grass.position.y=TOP+.01; grass.receiveShadow=true; scene.add(grass);
 
   /* plaza with name */
-  const tex=(w,h,draw)=>{ const c=document.createElement("canvas"); c.width=w; c.height=h; draw(c.getContext("2d"),w,h); const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=8; return t; };
+  /* 畫在畫布上的貼圖。畫的時候記下用了哪個網頁字型、寫了哪些字;字型還沒到就先用內建字型畫,
+     等那幾個字的字型下載好再重畫一次(每格畫面只花幾毫秒,不會卡)。所以 draw 要能重複執行:不要用到之後會改變的變數。 */
+  let fontsListed=false; const redo=[];
+  const needFonts=used=>[...used].filter(([f,s])=>!fontsListed||!document.fonts.check(f,[...s].join("")));
+  // 很大的貼圖(超市商品圖集)在 draw.parts 裡拆成一小格一小格,分好幾格畫面重畫,全部畫完才送進顯示卡
+  function redoTick(){ const t0=performance.now();
+    do{ const q=redo[0]; if(!q.todo){ q.c.width=q.w; q.g=q.c.getContext("2d"); q.todo=q.draw.parts?[...q.draw.parts]:[q.draw]; } try{ q.todo.shift()(q.g,q.w,q.h); }catch(e){ console.error(e); } if(!q.todo.length){ q.t.needsUpdate=true; redo.shift(); } }while(redo.length&&performance.now()-t0<3);
+    if(redo.length) requestAnimationFrame(redoTick); }
+  const tex=(w,h,draw)=>{ const c=document.createElement("canvas"); c.width=w; c.height=h; const g=c.getContext("2d"), used=new Map();
+    for(const k of ["fillText","strokeText"]) g[k]=function(s,...a){ const m=/^(.*?px )[^"]*("(?:Huninn|Noto Sans TC|Noto Serif TC|IBM Plex Mono)")/.exec(this.font); if(m){ const f=m[1]+m[2]; if(!used.has(f)) used.set(f,new Set()); for(const ch of String(s)) used.get(f).add(ch); } return CanvasRenderingContext2D.prototype[k].call(this,s,...a); };
+    draw(g,w,h); delete g.fillText; delete g.strokeText;
+    const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=8;
+    if(used.size&&needFonts(used).length) fontsIn.then(()=>{ fontsListed=true; return Promise.all(needFonts(used).map(([f,s])=>document.fonts.load(f,[...s].join("")))); }).then(()=>{ if(redo.push({c,w,h,draw,t})===1) requestAnimationFrame(redoTick); }).catch(()=>{});      // 沒網路就維持內建字型
+    return t; };
   const plaza=new THREE.Mesh(new THREE.CircleGeometry(7,64),new THREE.MeshStandardMaterial({roughness:.9,map:tex(512,512,(g,w,h)=>{ if(claySet){ claySet.cobbles(g,w,h); return; } g.fillStyle="#FCE7CF"; g.beginPath(); g.arc(w/2,h/2,w/2,0,7); g.fill();
     g.strokeStyle="#F3C9A0"; g.lineWidth=10; g.setLineDash([22,16]); g.beginPath(); g.arc(w/2,h/2,w/2-22,0,7); g.stroke();
     })}));
@@ -2978,7 +2993,7 @@ async function buildWorld(){
     // 盒子、包裝、設備是方的,零食袋、血袋是鼓鼓的;正面貼上商品圖,所以從櫃子外面看得到實物的樣子與標籤
     const SHAPE={can:[1,2],bottle:[1,2],amp:[1,2],vial:[1,2],bag:[.3,3],pack:[.12,8],box:[.55,9],chips:[.4,2.6],card:[.07,10],device:[.75,10],food:[.85,2.2]};
     function stocker(names){ const U=[...new Set(names)], CP=160, nc=Math.ceil(Math.sqrt(U.length)), AW=nc*CP, info={};
-      const T=tex(AW,AW,(c)=>{ U.forEach((nm,i)=>{ const ox=(i%nc)*CP, oy=Math.floor(i/nc)*CP; window.PRODUCTS&&window.PRODUCTS.draw(c,nm,ox+4,oy+4,CP-8,CP-8,{noLabel:true});
+      const cell=(c,nm,i)=>{ const ox=(i%nc)*CP, oy=Math.floor(i/nc)*CP; window.PRODUCTS&&window.PRODUCTS.draw(c,nm,ox+4,oy+4,CP-8,CP-8,{noLabel:true});
           const im=c.getImageData(ox,oy,CP,CP), D=im.data, A=(x,y)=>D[(y*CP+x)*4+3], rows=[];
           for(let y=0;y<CP;y++){ let l=-1,r=-1; for(let x=0;x<CP;x++) if(A(x,y)>40){ if(l<0) l=x; r=x; } rows.push(l<0?null:[l,r]); }
           let b=CP-1; while(b>0&&!rows[b]) b--; let t=b, gap=0; for(let y=b;y>=0;y--){ if(rows[y]){ t=y; gap=0; } else if(++gap>3) break; }
@@ -2988,7 +3003,8 @@ async function buildWorld(){
           c.putImageData(im,ox,oy);
           const N=Math.max(2,Math.min(22,b-t)), prof=[]; let last=rows[b];
           for(let j=0;j<=N;j++){ const y=Math.round(b-(b-t)*j/N); const rw=rows[y]||last; last=rw; prof.push([y,rw[0],rw[1]+1]); }
-          let L=1e9,R=-1e9; prof.forEach(p=>{ L=Math.min(L,p[1]); R=Math.max(R,p[2]); }); info[nm]={ox,oy,prof,L,R,hp:b-t+1,sh:SHAPE[window.PRODUCTS?window.PRODUCTS.kind(nm):"box"]||[.5,4]}; }); });
+          let L=1e9,R=-1e9; prof.forEach(p=>{ L=Math.min(L,p[1]); R=Math.max(R,p[2]); }); info[nm]={ox,oy,prof,L,R,hp:b-t+1,sh:SHAPE[window.PRODUCTS?window.PRODUCTS.kind(nm):"box"]||[.5,4]}; };
+      const all=c=>U.forEach((nm,i)=>cell(c,nm,i)); all.parts=U.map((nm,i)=>c=>cell(c,nm,i)); const T=tex(AW,AW,all);
       const P=[],UV=[],I=[], SEG=14;
       // 加一樣商品:底部中心在 (x,y,z),高度 h;寬度超過 maxW、深度超過 maxD 會縮小
       function add(nm,x,y,z,h,maxW,maxD){ const f=info[nm]; if(!f) return 0; let s=h/f.hp; const wpx=f.R-f.L; if(wpx*s>maxW) s=maxW/wpx; const [dz,pw]=f.sh;

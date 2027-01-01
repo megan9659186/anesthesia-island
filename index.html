@@ -4,14 +4,16 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Huninn&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" media="print" id="fontCss">
-<script>/* 字型在背景下載,不擋住畫面;3D 島嶼會等字型(最多 2.5 秒)才畫招牌 */
-window.fontCss=new Promise(ok=>{const l=document.getElementById("fontCss"),go=()=>{l.media="all";ok();};l.onload=go;l.onerror=ok;if(l.sheet)go();});</script>
+<link rel="stylesheet" media="print" id="fontCss" data-href="https://fonts.googleapis.com/css2?family=Huninn&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<script>/* 字型很大(約 2.5 MB),不和主程式搶網路:3D 程式都下載好了,js/island.js 才呼叫 fontGo() 開始抓(最慢 6 秒後自己開始)。
+   3D 島嶼也不等字型,招牌先用內建的字,字型到了再重畫 */
+window.fontCss=new Promise(ok=>{const l=document.getElementById("fontCss");l.onload=()=>{l.media="all";ok();};l.onerror=ok;
+  window.fontGo=()=>{if(!l.href)l.href=l.dataset.href;};setTimeout(window.fontGo,6000);});</script>
 <script type="importmap">{"imports":{"three":"./three/build/three.module.js"}}</script>
 <link rel="modulepreload" href="three/build/three.module.js">
 <link rel="modulepreload" href="three/examples/jsm/controls/OrbitControls.js">
 <link rel="modulepreload" href="three/examples/jsm/geometries/RoundedBoxGeometry.js">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#FFE9EE">
 <link rel="icon" href="img/icon.svg" type="image/svg+xml">
@@ -135,19 +137,20 @@ if("serviceWorker" in navigator){ if(location.protocol==="https:") addEventListe
 <script src="data/qbank.js" id="qbankFile" type="text/later"></script><!-- 題庫檔最大(600KB),島建好之後才由 js/island.js 載入 -->
 <script src="data/scenarios.js"></script>
 <script src="data/cards.js"></script>
-<script src="js/assemble.js?v=8"></script>
-<script src="js/icons.js?v=8"></script>
-<script src="js/overview.js?v=8"></script>
-<script src="js/cloud.js?v=8"></script>
-<script src="js/products.js?v=8"></script>
-<script src="js/styles.js?v=8"></script>
-<script src="js/clay-set.js?v=8"></script>
-<script src="js/clay-isle.js?v=8"></script>
-<script src="js/ink-world.js?v=8"></script>
-<script src="js/ranch-art.js?v=8"></script>
-<script src="js/ranch-animals.js?v=8"></script>
-<script src="js/countryside.js?v=8"></script>
-<script src="js/reef.js?v=8"></script>
-<script src="js/snow.js?v=8"></script>
-<script src="js/plow.js?v=8"></script>
-<script src="js/island.js?v=8"></script>
+<script src="js/assemble.js?v=9"></script>
+<script src="js/icons.js?v=9"></script>
+<script src="js/overview.js?v=9"></script>
+<script src="js/cloud.js?v=9"></script>
+<script src="js/products.js?v=9"></script>
+<script src="js/styles.js?v=9"></script>
+<script src="js/clay-store.js?v=9"></script>
+<script src="js/clay-set.js?v=9"></script>
+<script src="js/clay-isle.js?v=9"></script>
+<script src="js/ink-world.js?v=9"></script>
+<script src="js/ranch-art.js?v=9"></script>
+<script src="js/ranch-animals.js?v=9"></script>
+<script src="js/countryside.js?v=9"></script>
+<script src="js/reef.js?v=9"></script>
+<script src="js/snow.js?v=9"></script>
+<script src="js/plow.js?v=9"></script>
+<script src="js/island.js?v=9"></script>
