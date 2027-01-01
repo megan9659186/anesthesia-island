@@ -325,33 +325,50 @@ function createStyleKit(THREE,kind){
 
   // 攝影棚的海:半透明樹脂的水面,岸邊一圈棉花泡沫
   const resin=`
-    uniform float uT,uNight; uniform vec3 uSky; varying vec3 vW; varying float vR;
+    uniform float uT,uNight,uFlow,uCold,uIce; uniform vec3 uSky; varying vec3 vW; varying float vR;
     #include <fog_pars_fragment>
     ${noise}
+    // 岸邊的薄冰:一片片不規則的冰,越往外越小、間隔越大。回傳 x:離冰片邊緣多遠,y:這一片的亂數
+    vec2 iceCell(vec2 p){vec2 i=floor(p),f=fract(p);float a=9.,b=9.,id=0.;
+      for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(float(x),float(y)),k=i+g,o=fract(sin(vec2(dot(k,vec2(127.1,311.7)),dot(k,vec2(269.5,183.3))))*43758.5453);
+        float l=length(g+.12+.76*o-f);if(l<a){b=a;a=l;id=o.x;}else if(l<b)b=l;}
+      return vec2(b-a,id);}
     float swell(vec2 q,float t){
       return .50*cutNoise(vec3(q*.34+vec2(t*.10,-t*.07),t*.12))+.27*cutNoise(vec3(q*.85-vec2(t*.13,t*.05),t*.2+5.))+.10*cutNoise(vec3(q*2.1+t*.1,t*.3+9.));
     }
     void main(){
-      vec2 q=vW.xz;float d=vR-30.,t=floor(uT*12.)/12.,span=length(fwidth(q)),e=max(.12,span);
+      vec2 q=vW.xz;float d=vR-30.,t=floor(uFlow*12.)/12.,span=length(fwidth(q)),e=max(.12,span);
       float fine=1.-smoothstep(.25,1.6,span),h=swell(q,t);
       vec3 n=normalize(vec3((h-swell(q+vec2(e,0.),t))/e*1.5*fine,1.,(h-swell(q+vec2(0.,e),t))/e*1.5*fine));
       vec3 eye=normalize(cameraPosition-vW),sun=normalize(vec3(-.52,.62,.46));
       vec3 c=mix(vec3(.60,.82,.79),vec3(.28,.67,.71),smoothstep(0.,4.5,d));c=mix(c,vec3(.13,.48,.61),smoothstep(4.,17.,d));c=mix(c,vec3(.10,.39,.55),smoothstep(16.,60.,d));
-      c*=.80+.42*h+.35*(dot(n,sun)-.60);
+      vec3 w=mix(vec3(.60,.70,.74),vec3(.37,.50,.58),smoothstep(0.,4.5,d));w=mix(w,vec3(.23,.36,.46),smoothstep(4.,17.,d));w=mix(w,vec3(.17,.29,.40),smoothstep(16.,60.,d));
+      c=mix(c,w,uCold);      // 下雪天:灰藍色的海,明暗起伏比較大
+      c*=.80+.42*h+.35*(dot(n,sun)-.60)+uCold*.85*(h-.43);
       float rim=pow(1.-max(0.,dot(n,eye)),4.);
       c=mix(c,mix(uSky,vec3(.75,.88,.92),.35),rim*.62);
-      c+=vec3(1.,.95,.82)*pow(max(0.,dot(n,normalize(eye+sun))),90.)*.75*fine;
+      c+=vec3(1.,.95,.82)*pow(max(0.,dot(n,normalize(eye+sun))),90.)*.75*fine*(1.-.7*uCold);
       float wob=.6*sin(q.x*.42+sin(q.y*.17)*1.6+t*.22)+.6*sin(q.y*.47+sin(q.x*.19)*1.5-t*.19);
       float fluff=cutNoise(vec3(q*1.9,t*.15))*.6+cutNoise(vec3(q*5.2,2.))*.4;
       float foam=smoothstep(.30,.62,fluff+.75*exp(-pow((d-1.1-wob*.35)*1.1,2.))-.45)+.65*smoothstep(.36,.62,fluff+.62*exp(-pow((d-4.6-wob*.8)*1.3,2.))-.42);
+      foam+=uCold*.8*smoothstep(.50,.60,h)*smoothstep(.44,.62,fluff)*smoothstep(4.,9.,d);      // 外海的白浪頭
       c=mix(c,vec3(.97,.99,1.)*(.80+.3*fluff),clamp(foam,0.,1.)*.92);
-      c*=1.-uNight*.70;
+      if(uIce>.01&&d<9.){
+        vec2 ip=q+.16*vec2(sin(t*.55+q.y*.35),cos(t*.47+q.x*.35)),warp=.5*vec2(cutNoise(vec3(ip*.9,3.)),cutNoise(vec3(ip*.9,8.)));vec2 cell=iceCell(ip*.34+warp*.8);
+        float reach=(1.2+5.0*uIce)*(.75+.5*cell.y),gap=mix(.05,.62,smoothstep(.15,1.,d/reach))+.5*(1.-uIce)*(.3+cell.y),soft=.03+span*.5;
+        float ice=smoothstep(gap,gap+soft,cell.x)*(1.-smoothstep(reach*.9,reach,d)),dust=cutNoise(vec3(q*1.4,4.))*.6+cutNoise(vec3(q*4.3,7.))*.4;
+        vec3 plate=mix(vec3(.66,.79,.86),vec3(.93,.965,.99),smoothstep(.34,.62,dust+.18*uIce+.12*(cell.y-.5)))*(.90+.16*cell.y);
+        plate=mix(vec3(.97,.99,1.),plate,smoothstep(0.,.10,cell.x-gap-soft));      // 冰片邊緣亮亮的一圈
+        c*=1.-.25*smoothstep(gap-.14,gap,cell.x)*(1.-ice)*step(d,reach);      // 冰片旁邊的水深一點
+        c=mix(c,plate,ice*.93);
+      }
+      c*=(1.-uNight*.70)*mix(vec3(1.),vec3(.92,1.08,1.50),uNight*uCold);
       gl_FragColor=vec4(pow(max(c,0.),vec3(2.1)),1.);
       #include <fog_fragment>
     }`;
   // 攝影棚的背景:手繪的藍天、棉花雲和一塊塊田地的山丘
   const backdrop=`
-    uniform vec3 top,bot; uniform float flash,panoramaMix; varying vec3 vP;
+    uniform vec3 top,bot; uniform float flash,panoramaMix,snowy,drift; varying vec3 vP;
     ${noise}
     float puff(vec3 p){return .5*cutNoise(p)+.28*cutNoise(p*2.1+3.)+.14*cutNoise(p*4.3+7.)+.08*cutNoise(p*9.+1.);}
     float hill(float a,float k,float s){return .5+.27*sin(a*k+s)+.15*sin(a*k*2.+s*2.1)+.05*sin(a*k*5.+s);}
@@ -360,9 +377,20 @@ function createStyleKit(THREE,kind){
       vec3 c=mix(mix(vec3(.74,.89,.96),bot,.10),mix(vec3(.16,.52,.88),top,.10),smoothstep(-.02,.34,y))*mix(.25,1.,smoothstep(.2,.75,day));
       vec3 q=vec3(p.x,p.y*2.6,p.z)*3.4;float cloud=smoothstep(.53,.66,puff(q)+.05*smoothstep(.05,.2,y)),lit=puff(q+vec3(-.10,.20,.08));
       c=mix(c,vec3(1.,.985,.95)*(.80+.55*(puff(q)-lit)+.16)*day*1.02,cloud*smoothstep(.02,.10,y)*.92);
+float gloom=1.-smoothstep(.2,.75,day),haze=exp(-max(0.,y)*15.);
+      if(snowy>.01){      // 下雪的天空:一層層低低的厚雪雲,雲底灰藍、縫隙透出微亮,越靠近地平線雪霧越濃
+        float up=max(.06,y+.13);vec2 s=p.xz/up*.62+vec2(drift*.010,drift*.004);vec2 fold=vec2(cutNoise(vec3(s*.7,1.)),cutNoise(vec3(s*.7,6.)));
+        float big=puff(vec3(s*.8+fold*1.3,drift*.006)),bulge=puff(vec3(s*1.7+fold*.9+.3,drift*.010+3.)),under=puff(vec3(s*.8+fold*1.3+vec2(.16,.10),drift*.006));
+        float body=smoothstep(.37,.57,big*.62+bulge*.38),edge=clamp((big-under)*3.6,-.5,.5);
+        vec3 w=mix(vec3(.93,.945,.96),vec3(.555,.62,.69),body);w+=edge*.34;w=mix(w,vec3(.60,.69,.78),.25*smoothstep(.35,.95,y));
+        float veil=smoothstep(.52,.80,cutNoise(vec3(a*9.+y*3.5-drift*.05,y*2.2+drift*.03,4.)))*smoothstep(.0,.06,y)*(1.-smoothstep(.16,.36,y));      // 遠處正在下的雪幕
+        w=mix(w,vec3(.93,.95,.97),max(haze*.80,veil*.24));
+        w*=mix(day,day*.95,gloom)*mix(vec3(1.),vec3(.74,.88,1.28),gloom);
+        c=mix(c,w,snowy);
+      }
       float far=.028+.055*hill(a,5.,1.3),nearH=.004+.045*hill(a,8.,4.2);
-      if(y<far){float plot=cutNoise(vec3(floor(a*34.+sin(y*90.)),floor(y*75.+a*4.),2.));c=mix(vec3(.60,.78,.70),vec3(.70,.83,.68),plot)*day*(.86+2.4*max(0.,y));}
-      if(y<nearH){float plot=cutNoise(vec3(floor(a*22.+y*40.),floor(y*60.-a*5.),6.));c=mix(vec3(.46,.70,.47),vec3(.62,.78,.52),plot)*day*(.82+3.*max(0.,y));c*=.92+.16*cutNoise(vec3(a*160.,y*420.,1.));}
+      if(y<far){float plot=cutNoise(vec3(floor(a*34.+sin(y*90.)),floor(y*75.+a*4.),2.));c=mix(vec3(.60,.78,.70),vec3(.70,.83,.68),plot)*day*(.86+2.4*max(0.,y));c=mix(c,mix(vec3(.72,.79,.86),vec3(.86,.90,.94),smoothstep(-.035,.0,y-far)*.75+.25*plot)*day*mix(vec3(1.),vec3(.74,.88,1.28),gloom),snowy);}
+      if(y<nearH){float plot=cutNoise(vec3(floor(a*22.+y*40.),floor(y*60.-a*5.),6.));c=mix(vec3(.46,.70,.47),vec3(.62,.78,.52),plot)*day*(.82+3.*max(0.,y));c*=.92+.16*cutNoise(vec3(a*160.,y*420.,1.));float pine=smoothstep(.50,.64,cutNoise(vec3(a*130.,y*130.,2.)))*smoothstep(.40,.60,cutNoise(vec3(a*13.,y*9.,5.)));c=mix(c,mix(vec3(.94,.965,.99),vec3(.56,.66,.70),pine*.75)*day*(.95+.07*plot)*mix(vec3(1.),vec3(.74,.88,1.28),gloom),snowy);}      // 近山蓋滿雪,一片片松林露出深色
       gl_FragColor=vec4(pow(c+flash,vec3(1.9)),1.);
     }`;
 
