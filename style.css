@@ -782,3 +782,30 @@ body.immersive .wxbar .seg{flex-wrap:wrap}
 /* 在超市裡:寵物通知排在「離開超市」上面,不要疊在一起 */
 @media(min-width:701px){ body:has(#leaveMarket:not([hidden])) .pettoasts{bottom:120px} }
 .hint:empty{display:none}
+
+/* ---------- 手機:選單一定關得掉、按鈕好按、畫面不卡 ---------- */
+/* 白底看不出模糊,但在會動的 3D 上做模糊每一格都要重算,手機會卡 */
+body.immersive :is(.ttl,.seg,.wxbar,.dbar){backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+/* iPhone:整個網頁放大後縮不回來,所以只准捲動;雙指在書上改成只放大文字(js/island.js 的 --bz) */
+@supports (-webkit-touch-callout:none){ body,body *:not(.stage,canvas){touch-action:pan-x pan-y} .stage,canvas{touch-action:none} }
+.bookov .page-in,.listview{zoom:var(--bz,1)}
+/* 關閉鈕:內容往下捲也一直留在右上角 */
+.about .box>.x:first-child{position:sticky;top:0;right:auto;float:right;z-index:3}
+/* 視窗比畫面高時(橫拿手機、跳出鍵盤)從頂端開始排,可以捲動 */
+.intro,.cloudm{overflow:auto}
+.intro .ibox,.cloudm .cbox{margin:auto;flex:none}
+/* 視窗和書頁在手機上不要設 overscroll-behavior:contain:放大看字之後會拖不到 ✕ */
+.about .box{max-height:86dvh}
+.cloudm .cbox{max-height:none}
+.toolbar>.wxtoggle:not(.menubtn),.toolbar>.seg{scroll-margin:62px 0 10px}
+@media (pointer:coarse){
+  /* 小於 16px 的輸入框,iPhone 一點就會自動放大整個網頁,而且縮不回來 */
+  input:not([type=checkbox],[type=radio],[type=range],[type=color]),textarea,select{font-size:max(16px,1em)!important}
+  .intro,.cloudm{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(203,233,244,.8)}
+  body.immersive .menubtn{min-height:44px;min-width:44px}
+  body.immersive .toolbar>.wxtoggle:not(.menubtn){min-height:40px}
+  .x{width:44px;height:44px}
+  .book .page{overscroll-behavior:auto}
+  #orPanel .x,#orPanel .mini{width:40px;height:40px} #orPanel .mini{right:58px}
+  .cloudm .cx{width:44px;height:44px;top:8px;right:8px}
+}

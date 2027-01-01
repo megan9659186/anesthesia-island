@@ -229,7 +229,7 @@ function createStyleKit(THREE,kind){
       float reach=.0028/pixel.y;
       vec3 sum=texture2D(painting,point).rgb;float total=1.;
       float turn=cutHash(vec3(point/pixel,1.))*6.283;
-      for(int i=1;i<=12;i++){
+      if(c0>0.)for(int i=1;i<=12;i++){                     // c0=0(島上的東西)算出來一定和原色一樣,直接略過,省一半的貼圖讀取
         float r=sqrt(float(i)/12.),a=float(i)*2.39996+turn;
         vec2 at=point+vec2(cos(a),sin(a))*r*reach*pixel;
         float z=zAt(at),d=away(z),c=z>.99999?1.:blurOf(d);

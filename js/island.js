@@ -4,7 +4,7 @@
 "use strict";
 /* 網站版本:每次更新網站,這個數字和 index.html 裡所有的 ?v= 一起加 1。
    瀏覽器若拿暫存的舊首頁配新程式,兩個數字會對不起來(以前會變成 3D 開不了):停用離線暫存、換一個網址重抓首頁;每次開啟最多重抓一次,遊戲紀錄不受影響。 */
-const BUILD=3;
+const BUILD=4;
 { const got=+(/[?&]v=(\d+)/.exec(document.currentScript&&document.currentScript.src||"")||[])[1]||0, u=new URL(location.href), again=u.searchParams.has("fresh");
   if(again){ u.searchParams.delete("fresh"); try{ history.replaceState(null,"",u); }catch(e){} fetch(u,{cache:"reload"}).catch(()=>{}); }      // 順便把暫存的舊首頁換掉,下次就不用再重抓
   else if(got!==BUILD&&navigator.onLine&&location.protocol.startsWith("http")){
@@ -72,7 +72,18 @@ document.body.classList.add("immersive");
       return;
     }
     set(document.body.classList.contains("tools-closed"),true);
-  }; window.__menuOpen=()=>set(true,false); window.__menuShut=()=>set(false,false); }
+  }; window.__menuOpen=()=>set(true,false); window.__menuShut=()=>set(false,false);
+  // 手機:選單開著時點一下地圖就收起來(不用一定要按到 ✕)。回傳 true 表示這一下用來關選單
+  window.__menuTapShut=()=>{ if((innerWidth>700&&innerHeight>500)||document.body.classList.contains("tools-closed")) return false; set(false,true); return true; }; }
+/* iPhone:整個網頁一旦被放大,程式沒有任何辦法把它縮回來(maximum-scale 等寫法都實測無效),選單和視窗的 ✕ 會跑到畫面外面。
+   所以不讓整個網頁放大;雙指在書或書目清單上改成只放大「文字」(--bz),文字會自動換行,✕ 留在原位。
+   另外輸入框的字不能小於 16px,否則 iPhone 一點輸入框就會自動放大(style.css 最後面)。只有 Safari 有 gesture 事件,其他瀏覽器不受影響。 */
+{ let z0=1, z=1, text=false; const root=document.documentElement;
+  document.addEventListener("gesturestart",e=>{ e.preventDefault(); text=!!e.target.closest?.(".bookov,.listview"); z0=z; },{passive:false});
+  document.addEventListener("gesturechange",e=>{ e.preventDefault(); if(!text) return; const n=Math.round(Math.min(2,Math.max(1,z0*e.scale))*10)/10; if(n!==z){ z=n; root.style.setProperty("--bz",z); } },{passive:false});
+  document.addEventListener("gestureend",e=>e.preventDefault(),{passive:false});
+  // 鍵盤收起來後,iPhone 有時會把畫面停在往上推的位置
+  document.addEventListener("focusout",()=>setTimeout(()=>{ if(document.body.classList.contains("immersive")&&!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||"")&&(scrollX||scrollY)) scrollTo(0,0); },250)); }
 $("wxToggle").onclick=()=>{ const c=$("wxbar").classList.toggle("closed"); $("wxToggle").setAttribute("aria-expanded",!c); };
 /* ---------- 金幣與小麻技能 ---------- */
 const SKILLS=[
@@ -1067,13 +1078,14 @@ async function buildWorld(){
   await Promise.race([fontsIn,fontWait]);
 
   const stage=$("stage");
-  const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+  const renderer=new THREE.WebGLRenderer({antialias:false,alpha:true});      // 反鋸齒在 js/ink-world.js 的畫布(4 倍取樣)裡做;最後貼到畫面上只是一張平面圖,再做一次是白費力氣
+  const TOUCH=matchMedia("(pointer:coarse)").matches;
   const paper=styleKind?createStyleKit(THREE,styleKind):null, claySet=styleKind==="stopmotion"?createClaySet(THREE):null, clayIsle=claySet?createClayIsle(THREE,claySet,RoundedBoxGeometry):null;   // claySet:黏土材質、農場動物、樹(js/clay-set.js);clayIsle:其他島的黏土佈景與小動物(js/clay-isle.js)
   if(claySet){ paper.grow=(h,fruit)=>claySet.tree(h,fruit); paper.palm=(h,k)=>claySet.palm(h,k); paper.plumeria=(h,k)=>claySet.frangipani(h,k); paper.fan=(h,k)=>claySet.travellers(h,k); }
   const CLAYED=new Set();   // 已經自己做好黏土的東西(小麻、農場、天空與海),最後整座島換材質時略過
   const inkWorld=createInkWorld(THREE,renderer,bright,paper);
   /* 畫質自動調整:手機(觸控)最高 1.5 倍解析度、電腦最高 2 倍;畫面卡的時候自動降低解析度,順了再慢慢調回來 */
-  const PR_MAX=Math.min(window.devicePixelRatio||1,matchMedia("(pointer:coarse)").matches?1.5:2), PR_MIN=Math.min(PR_MAX,Math.max(1,(window.devicePixelRatio||1)*.75));   // 視網膜螢幕最低 1.5 倍,線條不會變鋸齒
+  const PR_MAX=Math.min(window.devicePixelRatio||1,TOUCH?1.5:2), PR_MIN=Math.min(PR_MAX,TOUCH?1.25:Math.max(1,(window.devicePixelRatio||1)*.75));   // 電腦的視網膜螢幕最低 1.5 倍,線條不會變鋸齒;手機持續很卡時才降到 1.25
   /* 先暖機:東西第一次進到畫面時才把模型、貼圖、材質送進顯示卡,走到農場那種大島會頓一下。
      載入後每格挑幾個還沒畫過的,讓它們就算在畫面外也畫一次(在畫面外不花填色的時間),幾秒內分批準備好。 */
   let warmQ=null, warmOn=[];
@@ -1082,11 +1094,16 @@ async function buildWorld(){
     const t0=performance.now(); for(let n=0;n<14&&warmQ.length&&performance.now()-t0<2;n++){ const o=warmQ.pop(); if(o.parent){ o.frustumCulled=false; warmOn.push(o); } } }
   // 每改一次解析度都要重建畫布、會頓一下,所以要連續兩段都慢才降,降了之後等很久(每次加倍)才試著調回來,不會來回切換
   let prNow=PR_MAX, prAcc=0, prN=0, prGood=0, prBad=0, prWait=12, prSkip=60; renderer.setPixelRatio(prNow);
-  function prTick(rawDt){ if(rawDt>.25||document.hidden){ prSkip=60; prAcc=prN=0; return; } if(prSkip>0){ prSkip--; return; }      // 剛載入、剛切回來的那一秒不算
+  function prTick(rawDt,slow=1/38){ if(rawDt>.25||document.hidden){ prSkip=60; prAcc=prN=0; return; } if(prSkip>0){ prSkip--; return; }      // 剛載入、剛切回來的那一秒不算
     prAcc+=rawDt; prN++; if(prN<45) return; const avg=prAcc/prN; prAcc=0; prN=0;
-    if(avg>1/38){ prGood=0; if(++prBad>=2&&prNow>PR_MIN){ prBad=0; prWait=Math.min(200,prWait*2); prNow=Math.max(PR_MIN,prNow-.25); renderer.setPixelRatio(prNow); resize(); } }
+    if(avg>slow){ prGood=0; if(++prBad>=2&&prNow>PR_MIN){ prBad=0; prWait=Math.min(200,prWait*2); prNow=Math.max(PR_MIN,prNow-.25); renderer.setPixelRatio(prNow); resize(); } }
     else { prBad=0; if(avg<1/55&&prNow<PR_MAX){ if(++prGood>=prWait){ prGood=0; prNow=Math.min(PR_MAX,prNow+.25); renderer.setPixelRatio(prNow); resize(); } } else prGood=0; } }
-  // 陰影:每兩格畫面更新一次(島上的東西幾乎不動,人走路的影子跟得上),太小的零件不投影子
+  /* 手機省電、不發燙(發燙後 iPhone 會自己降速,就開始卡):有人在拖曳、走路、鏡頭在動時每秒 60 格,
+     其他時候 30 格;打開書或視窗蓋住島時,後面的島每秒只畫約 10 格(遊戲本身照常進行)。電腦不受影響。 */
+  let touchT=0, loopT=0, drawT=0, shadowT=0;
+  for(const k of ["pointerdown","pointermove","pointerup","wheel"]) renderer.domElement.addEventListener(k,()=>{ touchT=performance.now(); },{passive:true});
+  const covered=()=>!!document.querySelector("body>:is(.bookov,.about,.modal,.cloudm,.intro)");
+  // 陰影:電腦每兩格畫面更新一次、手機依時間更新(島上的東西幾乎不動,人走路的影子跟得上),太小的零件不投影子
   renderer.shadowMap.enabled=!!claySet; renderer.shadowMap.type=THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate=false; renderer.shadowMap.needsUpdate=true;
   renderer.outputColorSpace=THREE.SRGBColorSpace;
   stage.insertBefore(renderer.domElement,stage.firstChild);
@@ -2317,7 +2334,7 @@ async function buildWorld(){
   const HUT=(()=>{ const pos=new THREE.Vector3(0,TOP,-.6); const S=1.65;   // 島中央的麻醉工作站(依醫院實機外型;下雨時小麻躲到右側鍵盤架下)
     const g=new THREE.Group(); g.position.copy(pos); g.rotation.y=0; g.scale.setScalar(S);
     const W0=M(0xF4F5F6,{roughness:.38}), W1=M(0xE3E6E9,{roughness:.42}), GR=M(0xB9BEC4,{roughness:.4}), DK=M(0x2C3138,{roughness:.45}), BLK=M(0x15181C,{roughness:.5}), steel=M(0xC3C8CE,{roughness:.25,metalness:.7});
-    const glass=new THREE.MeshPhysicalMaterial({color:0xFFFFFF,roughness:.05,transmission:.9,transparent:true,opacity:.28,thickness:.1});
+    const glass=new THREE.MeshPhysicalMaterial({color:0xFFFFFF,roughness:.05,transparent:true,opacity:.28});      // 不要用 transmission:只要畫面上有一個,three.js 就會把整個場景多畫一次
     const box=(w,h,d,m,x,y,z,r=.08,par=g)=>{ const o=new THREE.Mesh(new RoundedBoxGeometry(w,h,d,3,Math.min(r,w/2-.001,h/2-.001,d/2-.001)),m); o.position.set(x,y,z); par.add(o); return o; };
     const cyl=(rt,rb,h,m,x,y,z,seg=18,par=g)=>{ const o=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg),m); o.position.set(x,y,z); par.add(o); return o; };
     const screen=(w,h,draw)=>new THREE.MeshBasicMaterial({map:tex(Math.round(w*256),Math.round(h*256),draw)});
@@ -4205,7 +4222,7 @@ async function buildWorld(){
   function placeLabels(){
     const w=stage.clientWidth,h=stage.clientHeight;
     for(const d of Object.values(D3)){ v.set(d.c.x,TOP+PH+12.2,d.c.z).project(camera);
-      d.lb.style.transform=`translate(${(v.x*.5+.5)*w}px,${(-v.y*.5+.5)*h}px) translate(-50%,-100%)`;
+      const at=`translate(${((v.x*.5+.5)*w).toFixed(1)}px,${((-v.y*.5+.5)*h).toFixed(1)}px) translate(-50%,-100%)`; if(d.lbAt!==at) d.lb.style.transform=d.lbAt=at;
       d.lb.classList.toggle("off", v.z>1 || focus===d.sid || (focus && closeUp)); }
   }
   const ray=new THREE.Raycaster(), ptr=new THREE.Vector2(); const groundPlane=new THREE.Plane(new THREE.Vector3(0,1,0),-TOP), gHit=new THREE.Vector3();
@@ -4223,6 +4240,7 @@ async function buildWorld(){
   renderer.domElement.addEventListener("pointerdown",e=>{ downAt=[e.clientX,e.clientY]; });
   renderer.domElement.addEventListener("pointerup",e=>{ $("tip3").hidden=true; if(!downAt) return; const moved=Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1]); downAt=null; if(moved>6) return;
     if(DECO.mode){ decoClick(e); return; }
+    if(window.__menuTapShut()) return;
     const o=pick(e); if(OFF&&o&&(o.userData.sys||o.userData.shelf)){ const sid=o.userData.sys||o.userData.shelf; offEnd(()=>goDistrict(sid)); return; } if(o&&o.userData.isl!==undefined){ goIsland(o.userData.isl); return; } if(OFF) return; if(o&&o.userData.nurseHit){ if(FISH) return; if(hasSkill("dance")) dance(); else lockMsg("dance"); return; } if(o&&o.userData.orb){ useOrb(); return; } const mouse=e.pointerType==="mouse";
     if(o&&o.userData.stool){ if(onStool){ toggleStool(); return; } hideOrb(); if(!hasSkill("stool")){ lockMsg("stool"); return; } toggleStool(); return; }
     if(o&&o.userData.iv){ if(holdIV){ toggleIV(); return; } hideOrb(); if(!hasSkill("iv")){ lockMsg("iv"); return; } toggleIV(); return; }
@@ -5663,6 +5681,8 @@ async function buildWorld(){
   const tmpQ=new THREE.Quaternion(), up=new THREE.Vector3(0,1,0);
   renderer.setAnimationLoop(()=>{
     if(document.getElementById("reef")){clock.getDelta();return;}
+    const t0=performance.now(), lively=!TOUCH||t0-touchT<1200||!!(walk||camTween||chase||MOUNT||OFF);
+    if(!lively&&t0-loopT<29) return; loopT=t0;
     FRAME++; const rawDt=clock.getDelta(), dt=Math.min(rawDt,.05), rdt=Math.min(rawDt,.3), now=performance.now(), tt=now/1000;
     { // 情境題面板開著時,把手術室畫面往上移到面板上方,兩者同時看得到
       const P=document.getElementById("orPanel"), run=document.body.classList.contains("or-run")&&viewIsl===3&&P&&!P.hidden;
@@ -5783,7 +5803,7 @@ async function buildWorld(){
     ENV.update(dt,tt);
 
     if(focus){ const d=D3[focus]; const a=camera.position, b=new THREE.Vector3(d.c.x,TOP+3,d.c.z), p=new THREE.Vector3(HUT.pos.x,TOP+4,HUT.pos.z); const ab=b.clone().sub(a); const k=Math.max(0,Math.min(1,p.clone().sub(a).dot(ab)/ab.lengthSq())); HUT.g.visible=a.clone().addScaledVector(ab,k).distanceTo(p)>7.5; } else HUT.g.visible=true;
-    sunFollow(ISL[viewIsl]||ISL[0]); if(FRAME%2===0||FRAME<3) renderer.shadowMap.needsUpdate=true; prTick(rawDt); warmTick();
+    sunFollow(ISL[viewIsl]||ISL[0]); if(FRAME<3||(TOUCH?t0-shadowT>(walk||MOUNT?48:95):FRAME%2===0)){ shadowT=t0; renderer.shadowMap.needsUpdate=true; } const hid=TOUCH&&FRAME>60&&covered(); if(!hid) prTick(rawDt,lively?1/38:1/24); warmTick();
     if(FRAME===2) scene.traverse(m=>{ if(m.isMesh&&m.castShadow&&tinyMesh(m)) m.castShadow=false; });   // 建好場景後再掃一次:太小的零件不投影子
     farCull();
     if(FARM) for(const animal of FARM.ANIMALS) animal.redraw(camera);
@@ -5798,7 +5818,7 @@ async function buildWorld(){
     // 騎馬:畫這一格時把 3D 小麻放到插畫馬的馬鞍上,畫完馬上還原(走路、避障用的位置與方向不變)
     _ridP.copy(nurse.position); _ridQ.copy(nurse.quaternion);
     if(MOUNT&&MOUNT.A.saddlePose(camera,_sadP,_sadQ)){ nurse.quaternion.copy(_sadQ); nurse.position.copy(_sadP).addScaledVector(_rf.set(0,1,0).applyQuaternion(MOUNT.A.solid?_sadQ:camera.quaternion),-(ud.body.position.y+HIP_Y)*nurse.scale.x); }
-    try{ inkWorld.render(scene,camera,controls.target,drawingSubject(),MOUNT?nurse:null); }finally{ nurse.position.copy(_ridP); nurse.quaternion.copy(_ridQ); }
+    if(!hid||t0-drawT>95) try{ drawT=t0; inkWorld.render(scene,camera,controls.target,drawingSubject(),MOUNT?nurse:null); }finally{ nurse.position.copy(_ridP); nurse.quaternion.copy(_ridQ); }
     placeLabels();
   });
 
