@@ -4,7 +4,7 @@
 "use strict";
 /* 網站版本:每次更新網站,這個數字和 index.html 裡所有的 ?v= 一起加 1。
    瀏覽器若拿暫存的舊首頁配新程式,兩個數字會對不起來(以前會變成 3D 開不了):停用離線暫存、換一個網址重抓首頁;每次開啟最多重抓一次,遊戲紀錄不受影響。 */
-const BUILD=4;
+const BUILD=5;
 { const got=+(/[?&]v=(\d+)/.exec(document.currentScript&&document.currentScript.src||"")||[])[1]||0, u=new URL(location.href), again=u.searchParams.has("fresh");
   if(again){ u.searchParams.delete("fresh"); try{ history.replaceState(null,"",u); }catch(e){} fetch(u,{cache:"reload"}).catch(()=>{}); }      // 順便把暫存的舊首頁換掉,下次就不用再重抓
   else if(got!==BUILD&&navigator.onLine&&location.protocol.startsWith("http")){
@@ -64,7 +64,8 @@ document.body.classList.add("immersive");
       b.classList.add("closed"); b.previousElementSibling.setAttribute("aria-expanded",false);
     }); if(save) try{ localStorage.setItem("island-menu",open?"open":"closed"); }catch(e){} };
   let saved=null; try{ saved=localStorage.getItem("island-menu"); }catch(e){}
-  set(saved?saved==="open":window.innerWidth>700,false); btn.onclick=()=>{
+  set(saved?saved==="open":innerWidth>900&&innerHeight>500,false);   // 手機(直拿、橫拿)、展開的折疊機:選單會蓋住島,預設收起
+  btn.onclick=()=>{
     const active=document.querySelector(".toolbar .wxbar:not(.closed)");
     if(active&&innerWidth<=700){
       active.previousElementSibling.click();
@@ -74,7 +75,7 @@ document.body.classList.add("immersive");
     set(document.body.classList.contains("tools-closed"),true);
   }; window.__menuOpen=()=>set(true,false); window.__menuShut=()=>set(false,false);
   // 手機:選單開著時點一下地圖就收起來(不用一定要按到 ✕)。回傳 true 表示這一下用來關選單
-  window.__menuTapShut=()=>{ if((innerWidth>700&&innerHeight>500)||document.body.classList.contains("tools-closed")) return false; set(false,true); return true; }; }
+  window.__menuTapShut=()=>{ if((innerWidth>900&&innerHeight>500)||document.body.classList.contains("tools-closed")) return false; set(false,true); return true; }; }
 /* iPhone:整個網頁一旦被放大,程式沒有任何辦法把它縮回來(maximum-scale 等寫法都實測無效),選單和視窗的 ✕ 會跑到畫面外面。
    所以不讓整個網頁放大;雙指在書或書目清單上改成只放大「文字」(--bz),文字會自動換行,✕ 留在原位。
    另外輸入框的字不能小於 16px,否則 iPhone 一點輸入框就會自動放大(style.css 最後面)。只有 Safari 有 gesture 事件,其他瀏覽器不受影響。 */
@@ -1079,7 +1080,7 @@ async function buildWorld(){
 
   const stage=$("stage");
   const renderer=new THREE.WebGLRenderer({antialias:false,alpha:true});      // 反鋸齒在 js/ink-world.js 的畫布(4 倍取樣)裡做;最後貼到畫面上只是一張平面圖,再做一次是白費力氣
-  const TOUCH=matchMedia("(pointer:coarse)").matches;
+  const TOUCH=matchMedia("(pointer:coarse)").matches, SIDE=matchMedia("(max-height:500px) and (orientation:landscape)");
   const paper=styleKind?createStyleKit(THREE,styleKind):null, claySet=styleKind==="stopmotion"?createClaySet(THREE):null, clayIsle=claySet?createClayIsle(THREE,claySet,RoundedBoxGeometry):null;   // claySet:黏土材質、農場動物、樹(js/clay-set.js);clayIsle:其他島的黏土佈景與小動物(js/clay-isle.js)
   if(claySet){ paper.grow=(h,fruit)=>claySet.tree(h,fruit); paper.palm=(h,k)=>claySet.palm(h,k); paper.plumeria=(h,k)=>claySet.frangipani(h,k); paper.fan=(h,k)=>claySet.travellers(h,k); }
   const CLAYED=new Set();   // 已經自己做好黏土的東西(小麻、農場、天空與海),最後整座島換材質時略過
@@ -5544,7 +5545,7 @@ async function buildWorld(){
   function pickBook(id){ if(id&&id.startsWith("ov-")){ openId=id; return; } const t=byId[id]; const d=D3[t&&t.sys]; if(!d||!d.books[id]) { openId=id; return; } openId=id; }
   function closeShelfBooks(){ openId=null; }
   function setHud(){ document.body.classList.toggle("on-or",viewIsl===3&&!focus&&!OFF); { const ot=document.getElementById("offToggle"), on=OFF&&!["cruise","return","hopback"].includes(OFF.phase); if(ot) ot.textContent=on?(OFF.kind==="swim"?"🐬 下班中":OFF.kind==="free"?(SNORKEL?"🤿 潛水中":"🏊 下班中"):OFF.kind==="surf"?"🏄 衝浪中":OFF.kind==="sup"?"🛶 SUP 中":"⛵ 下班中"):"🏖️ 下班"; document.querySelectorAll(".offbtn").forEach(x=>x.setAttribute("aria-pressed",!!on&&x.dataset.off===(OFF.kind==="free"&&SNORKEL?"snorkel":OFF.kind))); }
-    const bar=$("dbar"); bar.hidden=!focus; $("hint").textContent=INCAM?.B.name==="超市"?"點地板移動 · 點貨架選購 · 拖曳轉動 · "+(matchMedia("(pointer:coarse)").matches?"雙指":"右鍵")+"拖曳往旁邊移":OFF?"下班中~點「下班 → 回去上班」或點街區就會回來上班":focus?"點書櫃或「打開書櫃」選一本書來看":(innerWidth<600?"點沙灘走過去 · 雙指拖曳移動畫面":"點沙灘小麻會走過去 · 點街區進入科別 · 右鍵拖曳可移動畫面");
+    const bar=$("dbar"); bar.hidden=!focus; $("hint").textContent=INCAM?.B.name==="超市"?(TOUCH?"點地板移動 · 點貨架選購 · 雙指往旁邊移":"點地板移動 · 點貨架選購 · 拖曳轉動 · 右鍵拖曳往旁邊移"):OFF?"下班中~點「下班 → 回去上班」或點街區就會回來上班":focus?"點書櫃或「打開書櫃」選一本書來看":(TOUCH||innerWidth<600?"點沙灘走過去 · 雙指拖曳移動畫面":"點沙灘小麻會走過去 · 點街區進入科別 · 右鍵拖曳可移動畫面");
     if(focus){ const s=sysById[focus]; const ts=topicsOf(focus); const n=new Set(ts.flatMap(t=>t.refs)).size;
       bar.style.setProperty("--c",`var(--${focus})`);
       bar.classList.add("mini");
@@ -5686,7 +5687,8 @@ async function buildWorld(){
     FRAME++; const rawDt=clock.getDelta(), dt=Math.min(rawDt,.05), rdt=Math.min(rawDt,.3), now=performance.now(), tt=now/1000;
     { // 情境題面板開著時,把手術室畫面往上移到面板上方,兩者同時看得到
       const P=document.getElementById("orPanel"), run=document.body.classList.contains("or-run")&&viewIsl===3&&P&&!P.hidden;
-      const ph=run&&!P.classList.contains("min")?P.getBoundingClientRect().height+12:0, menuSpace=!run&&stage.clientWidth>700&&!document.body.classList.contains("tools-closed")?256:0;
+      const open=run&&!P.classList.contains("min"), side=open&&SIDE.matches?P.getBoundingClientRect().width+8:0;   // 手機橫拿:面板在左半邊,手術室往右移
+      const ph=open&&!side?P.getBoundingClientRect().height+12:0, menuSpace=side?-side:!run&&stage.clientWidth>700&&!document.body.classList.contains("tools-closed")?256:0;
       const key=[Math.round(ph/10),run,menuSpace,stage.clientWidth,stage.clientHeight].join("|");
       if(key!==orFK){ orFK=key; const w=stage.clientWidth,h=stage.clientHeight; if((ph>0||menuSpace)&&w&&h) camera.setViewOffset(w,h,menuSpace/2,Math.min(ph,h*.6)*.5,w,h); else camera.clearViewOffset(); camera.updateProjectionMatrix();
         if(viewIsl===3&&!focus&&!OFF){ const hv=homeView(); tweenCam(hv.pos,hv.tgt,600); } } }

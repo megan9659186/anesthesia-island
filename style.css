@@ -809,3 +809,110 @@ body.immersive :is(.ttl,.seg,.wxbar,.dbar){backdrop-filter:none!important;-webki
   #orPanel .x,#orPanel .mini{width:40px;height:40px} #orPanel .mini{right:58px}
   .cloudm .cx{width:44px;height:44px;top:8px;right:8px}
 }
+
+/* ---------- Android 各種尺寸(折疊機外螢幕 280px ~ 平板;直拿、橫拿) ---------- */
+/* left:50% 的元件會被限制成半個畫面寬,文字和按鈕被擠成直排:改成照內容的寬度 */
+.decobar,.hud.hint,.hud.useexit{width:max-content}
+.decobar button,.store h2 .h24,.nrow button{white-space:nowrap}
+.store h2 .h24{display:inline-block}
+/* 換科別的清單:不超出畫面,太長就在裡面捲動 */
+.dbar.mini .dnav{max-height:calc(100dvh - 190px);overflow-y:auto;overscroll-behavior:contain;align-content:flex-start}
+/* Android 的網址列一直都在,vh 會比看得到的畫面高,書的上下會被切掉 */
+.book{max-height:calc(100dvh - 28px)}
+.mbox{max-height:calc(100dvh - 32px)}
+.ovtbl td::before{overflow-wrap:anywhere}
+@media (max-width:700px){ .ovtbl td{grid-template-columns:8.4em 1fr} }
+/* 寵物的小標籤不要蓋住題目、選單、佈置列與書目清單 */
+body:not(.immersive) .pettoasts,body:has(.orpanel:not([hidden])) .pettoasts,body:has(#decoBar:not([hidden])) .pettoasts,body:has(#dbar:not([hidden]) #dnavPop:not([hidden])) .pettoasts{display:none}
+/* 情境題面板在畫面下方:後面的提示與重設視角不要透出來 */
+body:has(#orPanel:not([hidden])) :is(.hud.hint,.hud.reset){display:none}
+#orPanel .x,#orPanel .mini{z-index:2}
+@media (pointer:coarse){
+  #aboutBtn{min-width:34px;min-height:34px}
+  .colit .coluse{min-height:32px;padding:3px 10px}
+  .qchip{min-height:32px;padding:3px 10px}
+  .yr .y{padding-top:6px}
+  .linkbtn{min-height:32px;padding:0 6px}
+  /* 收合、關閉兩顆鈕比較大,計時器與內容要讓開 */
+  #orPanel .kick{padding-right:104px}
+  #orPanel .ortimer{margin-right:100px}
+  #orPanel .kick+.cols,#orPanel .ortimer:empty+.cols{margin-top:22px}
+}
+@media (max-width:1000px){ body.immersive .ttl>span{display:none} }
+/* 折疊機展開、小平板:選單開著時標題先讓開 */
+@media (max-width:900px){
+  body.immersive:not(.tools-closed) :is(.ttl,.pettoasts){display:none}
+  body.immersive:not(.tools-closed) .toasts{top:auto;bottom:82px;z-index:7}
+}
+@media (max-width:700px){
+  .dbar.mini .dnav{max-height:calc(100dvh - 186px)}
+  body:has(#dbar:not([hidden]) #dnavPop:not([hidden])) .hud.hint{display:none}
+  body:has(#wishPanel:not([hidden])) :is(.hud.hint,.hud.reset){display:none}
+  body.immersive .useexit,#leaveMarket{bottom:calc(max(14px,env(safe-area-inset-bottom,0px)) + 56px)}
+  body.immersive .ttl #cloudChip{width:28px;padding-left:6px;flex:none;min-height:32px}
+}
+/* 手術室外:寵物的小標籤排在「開始情境模擬」上面 */
+@media (max-width:700px){ body.on-or .pettoasts{bottom:184px} }
+/* 到朋友島上作客:工具列放在標題下面,不要和「回到島上」、情境題面板疊在一起 */
+@media (max-width:700px){ .netfloat{top:calc(max(12px,env(safe-area-inset-top,0px)) + 54px);bottom:auto} }
+/* 平板的許願題:面板高度跟著內容,不要留一大片空白 */
+@media (min-width:701px) and (min-height:501px){ #wishPanel{bottom:auto;max-height:calc(100% - 128px)} }
+@media (max-width:1000px){ body:has(#wishPanel:not([hidden])) .hud.hint{display:none} }
+/* 280px 的外螢幕:標題列只留說明、身份、帳號三顆按鈕 */
+@media (max-width:319px){ body.immersive .ttl b{display:none} }
+/* 折疊機外螢幕、顯示放大的小手機 */
+@media (max-width:359px){
+  .dbar.mini .dnav{max-height:calc(100dvh - 236px)}
+  body.immersive .ttl b{font-size:17px}
+  .ttl .mechip{padding-right:3px} .ttl .mechip .nm{display:none}
+  body.immersive .ttl #meChip{flex:none;min-height:28px}
+  .about h2{font-size:25px;overflow-wrap:anywhere} .card .cardhd{gap:8px} .card .cardhd .ic{font-size:32px}
+  .faces{grid-template-columns:repeat(3,minmax(0,1fr))} .faces button:not(.auto){flex-direction:column;gap:2px;padding:6px 2px;white-space:nowrap}
+  .pq summary::after{white-space:nowrap}
+}
+/* 手機橫拿:高度只有 250~400px,把高度留給內容 */
+@media (max-height:500px) and (orientation:landscape){
+  body.immersive:not(.tools-closed) .toolbar{max-height:calc(100dvh - 24px)}
+  body.immersive:not(.tools-closed) :is(.ttl,.pettoasts){display:none}
+  body.immersive:has(.toolbar .wxbar:not(.closed)) .hud.hint,body:has(#dbar:not([hidden]) #dnavPop:not([hidden])) .hud.hint{display:none}
+  .pettoasts{bottom:60px} body.on-or .pettoasts{bottom:120px}
+  body.immersive:not(.tools-closed) .hud.hint{display:none}
+  body.immersive:not(.tools-closed) .toasts{left:12px;transform:none;top:12px;bottom:auto;width:max-content;max-width:calc(100vw - 300px);align-items:flex-start}
+  body:has(#leaveMarket:not([hidden])) .pettoasts{bottom:120px}
+  /* 回到島上、打開書櫃、換科別排在標題下面 */
+  body.immersive #viewIsland .dbar.mini{top:64px;bottom:auto;left:max(12px,env(safe-area-inset-left,0px));right:auto;max-width:min(560px,calc(100vw - 24px))}
+  .dbar.mini .dnav{max-height:calc(100dvh - 122px)}
+  /* 情境題、許願題:面板放左半邊、用滿整個高度,右半邊看手術室 */
+  .orpanel,#orPanel{left:max(8px,env(safe-area-inset-left,0px));right:auto;top:8px;bottom:8px;width:54%;max-height:none;transform:none;border-radius:16px}
+  #orPanel .cols{grid-template-columns:minmax(0,1fr)}
+  #orPanel.min{bottom:auto}
+  body:has(.orpanel:not([hidden])) :is(.ttl,.hud.hint){display:none}
+  body:has(.orpanel:not([hidden])) .orbtns{left:calc(77% + 4px);bottom:16px;flex-direction:column}
+  body:has(.orpanel:not([hidden])) .orcall{left:77%;width:42vw;white-space:normal;font-size:13px;border-radius:16px;padding:8px 12px;text-align:center}
+  body:has(.orpanel:not([hidden])) .toasts{left:77%;max-width:42vw}
+  /* 書:標題排成一行 */
+  .bookov{padding:6px max(6px,env(safe-area-inset-right,0px)) 6px max(6px,env(safe-area-inset-left,0px))}
+  .book{height:calc(100dvh - 12px);max-height:none;padding:6px 6px 6px 16px}
+  .bk-head{align-items:center;padding:5px 12px 5px 18px}
+  .bk-head>div{display:flex;align-items:center;gap:10px;min-width:0}
+  .bk-head .kicker,.bk-head h3 small{display:none}
+  .bk-head h3{font-size:19px;margin:0} .bk-head .toshelf{margin:0;flex:none}
+  .page-in{padding:8px 16px 16px 20px}
+  /* 視窗 */
+  .about,.modal{padding:6px}
+  .about .box,.mbox{max-height:calc(100dvh - 12px);padding:10px 16px 14px}
+  .about h2{font-size:23px;margin:0 0 2px}
+  .mtop{position:sticky;top:-10px;z-index:2;background:var(--surface);margin:0 0 4px}
+  .intro,.cloudm{padding:8px}
+  .intro .ibox,.cloudm .cbox{max-width:560px;padding:12px 18px;gap:5px}
+  /* 入口畫面排成左右兩欄,不用捲動就看得到「進入島嶼」 */
+  .intro .ibox{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:4px 16px;align-items:center;grid-template-areas:"h m" "l r" "i o" "c g"}
+  .intro .eyebrow{display:none} .intro h2{font-size:25px;grid-area:h} .intro .meta{grid-area:m;margin:0;font-size:12.5px;line-height:1.4}
+  .intro label.ilab{grid-area:l} .intro span.ilab{grid-area:r} .intro #inName{grid-area:i} .intro .roles{grid-area:o} .intro .roles button{padding:4px 6px;gap:0}
+  .intro .cintro{grid-area:c;margin:0} .intro .go{grid-area:g;margin:6px 0 0}
+  .netfloat{top:64px;bottom:auto;flex-direction:row} #viewIsland:has(#dbar:not([hidden])) .netfloat{top:112px}
+  body:has(.orpanel:not([hidden])) .netfloat{left:calc(54% + 20px);flex-direction:column}
+}
+/* 寵物小標籤:避開折成兩排的「回到島上/換科別」,以及作客時左下角的工具列 */
+@media (max-width:359px) and (min-height:501px){ body:has(#dbar:not([hidden])) .pettoasts{bottom:166px} }
+@media (min-width:701px) and (min-height:501px){ body:has(#netFloat:not([hidden])) .pettoasts{bottom:156px} }
