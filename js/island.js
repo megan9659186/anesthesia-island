@@ -4,7 +4,7 @@
 "use strict";
 /* 網站版本:每次更新網站,這個數字和 index.html 裡所有的 ?v= 一起加 1。
    瀏覽器若拿暫存的舊首頁配新程式,兩個數字會對不起來(以前會變成 3D 開不了):停用離線暫存、換一個網址重抓首頁;每次開啟最多重抓一次,遊戲紀錄不受影響。 */
-const BUILD=5;
+const BUILD=6;
 { const got=+(/[?&]v=(\d+)/.exec(document.currentScript&&document.currentScript.src||"")||[])[1]||0, u=new URL(location.href), again=u.searchParams.has("fresh");
   if(again){ u.searchParams.delete("fresh"); try{ history.replaceState(null,"",u); }catch(e){} fetch(u,{cache:"reload"}).catch(()=>{}); }      // 順便把暫存的舊首頁換掉,下次就不用再重抓
   else if(got!==BUILD&&navigator.onLine&&location.protocol.startsWith("http")){
@@ -476,7 +476,7 @@ function orHelpTime(n){ if(!ORS.sc||ORS.end||!ORS.tRun||!COL_BY[n]) return; cons
 function orCallHelp(){ if(ORS.help) return; ORS.help=true; const w=window.__world; w&&w.orHelp&&w.orHelp(); orHelpBanner(); }
 function orHelpBanner(){
   let bn=document.querySelector(".orcall"); if(!bn){ bn=document.createElement("div"); bn.className="orcall"; document.body.appendChild(bn); }
-  bn.textContent="📢 麻醉科 1 房需要幫忙!麻醉科 1 房需要幫忙!"; bn.classList.remove("show"); void bn.offsetWidth; bn.classList.add("show");
+  bn.textContent="📢 麻醉科 1 房需要幫忙!麻醉科 1 房需要幫忙!"; bn.classList.remove("show"); void bn.offsetWidth; bn.classList.add("show"); bn.onanimationend=()=>bn.classList.remove("show");
   try{ const on=/開/.test(($("sndToggle")||{}).textContent||""); if(on&&window.speechSynthesis){ const u=new SpeechSynthesisUtterance("麻醉科一房需要幫忙,麻醉科一房需要幫忙"); u.lang="zh-TW"; u.rate=1.05; speechSynthesis.speak(u); } }catch(e){} }
 function orFlash(){ let f=document.querySelector('.orflash'); if(!f){ f=document.createElement('div'); f.className='orflash'; document.body.appendChild(f); } f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); toast('⚡ 電擊!所有人離開病床!'); }
 const HELP_RE=/呼救|呼叫急救小組|請求協助|call help/i;   // 只有選項裡有「呼救 / call help」時,麻醉科才會進來幫忙

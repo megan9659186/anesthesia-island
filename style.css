@@ -875,6 +875,7 @@ body:has(#orPanel:not([hidden])) :is(.hud.hint,.hud.reset){display:none}
   body.immersive:not(.tools-closed) .toolbar{max-height:calc(100dvh - 24px)}
   body.immersive:not(.tools-closed) :is(.ttl,.pettoasts){display:none}
   body.immersive:has(.toolbar .wxbar:not(.closed)) .hud.hint,body:has(#dbar:not([hidden]) #dnavPop:not([hidden])) .hud.hint{display:none}
+  body:has(#netFloat:not([hidden])) .pettoasts{display:none}
   .pettoasts{bottom:60px} body.on-or .pettoasts{bottom:120px}
   body.immersive:not(.tools-closed) .hud.hint{display:none}
   body.immersive:not(.tools-closed) .toasts{left:12px;transform:none;top:12px;bottom:auto;width:max-content;max-width:calc(100vw - 300px);align-items:flex-start}
@@ -883,7 +884,7 @@ body:has(#orPanel:not([hidden])) :is(.hud.hint,.hud.reset){display:none}
   body.immersive #viewIsland .dbar.mini{top:64px;bottom:auto;left:max(12px,env(safe-area-inset-left,0px));right:auto;max-width:min(560px,calc(100vw - 24px))}
   .dbar.mini .dnav{max-height:calc(100dvh - 122px)}
   /* 情境題、許願題:面板放左半邊、用滿整個高度,右半邊看手術室 */
-  .orpanel,#orPanel{left:max(8px,env(safe-area-inset-left,0px));right:auto;top:8px;bottom:8px;width:54%;max-height:none;transform:none;border-radius:16px}
+  .orpanel,#orPanel{left:max(8px,env(safe-area-inset-left,0px));right:auto;top:8px;bottom:max(8px,env(safe-area-inset-bottom,0px));width:54%;max-height:none;transform:none;border-radius:16px}
   #orPanel .cols{grid-template-columns:minmax(0,1fr)}
   #orPanel.min{bottom:auto}
   body:has(.orpanel:not([hidden])) :is(.ttl,.hud.hint){display:none}
@@ -891,16 +892,16 @@ body:has(#orPanel:not([hidden])) :is(.hud.hint,.hud.reset){display:none}
   body:has(.orpanel:not([hidden])) .orcall{left:77%;width:42vw;white-space:normal;font-size:13px;border-radius:16px;padding:8px 12px;text-align:center}
   body:has(.orpanel:not([hidden])) .toasts{left:77%;max-width:42vw}
   /* 書:標題排成一行 */
-  .bookov{padding:6px max(6px,env(safe-area-inset-right,0px)) 6px max(6px,env(safe-area-inset-left,0px))}
-  .book{height:calc(100dvh - 12px);max-height:none;padding:6px 6px 6px 16px}
+  .bookov{padding:6px max(6px,env(safe-area-inset-right,0px)) max(6px,env(safe-area-inset-bottom,0px)) max(6px,env(safe-area-inset-left,0px))}
+  .book{height:100%;max-height:none;padding:6px 6px 6px 16px}
   .bk-head{align-items:center;padding:5px 12px 5px 18px}
   .bk-head>div{display:flex;align-items:center;gap:10px;min-width:0}
   .bk-head .kicker,.bk-head h3 small{display:none}
   .bk-head h3{font-size:19px;margin:0} .bk-head .toshelf{margin:0;flex:none}
   .page-in{padding:8px 16px 16px 20px}
   /* 視窗 */
-  .about,.modal{padding:6px}
-  .about .box,.mbox{max-height:calc(100dvh - 12px);padding:10px 16px 14px}
+  .about,.modal{padding:6px 6px max(6px,env(safe-area-inset-bottom,0px))}
+  .about .box,.mbox{max-height:100%;padding:10px 16px 14px}
   .about h2{font-size:23px;margin:0 0 2px}
   .mtop{position:sticky;top:-10px;z-index:2;background:var(--surface);margin:0 0 4px}
   .intro,.cloudm{padding:8px}
@@ -914,5 +915,19 @@ body:has(#orPanel:not([hidden])) :is(.hud.hint,.hud.reset){display:none}
   body:has(.orpanel:not([hidden])) .netfloat{left:calc(54% + 20px);flex-direction:column}
 }
 /* 寵物小標籤:避開折成兩排的「回到島上/換科別」,以及作客時左下角的工具列 */
-@media (max-width:359px) and (min-height:501px){ body:has(#dbar:not([hidden])) .pettoasts{bottom:166px} }
+@media (max-width:359px) and (orientation:portrait){ body:has(#dbar:not([hidden])) .pettoasts{bottom:166px} }
 @media (min-width:701px) and (min-height:501px){ body:has(#netFloat:not([hidden])) .pettoasts{bottom:156px} }
+
+/* ---------- iPhone、iPad(2027-01-01 用 37 種尺寸走過,含 iPhone Duo 內外螢幕、iPad 分割畫面) ---------- */
+/* 呼救廣播出現時,一般提示排在它下面 */
+@media (max-width:700px),(max-height:500px){ body:has(.orcall.show) .toasts{top:146px} }
+/* iPad、iPhone Duo 展開:情境題的字放大一點 */
+@media (min-width:660px) and (max-width:1099px) and (min-height:501px){
+  #orPanel .story{font-size:15.5px} #orPanel .pt,#orPanel .fb,#orPanel .ck,#orPanel .rev{font-size:14px}
+  #orPanel .q{font-size:15.5px} #orPanel .opt{font-size:15px;padding:8px 11px} #orPanel .vit div{font-size:11.5px} #orPanel .vit b{font-size:15px}
+  #orPanel .scn b{font-size:15.5px} #orPanel .scn small{font-size:13px} #orPanel{max-height:50%}
+}
+/* 平板:許願題面板在左邊時,提示訊息靠右排,不蓋住題目 */
+@media (min-width:701px) and (max-width:1200px) and (min-height:501px){
+  body:has(#wishPanel:not([hidden])) .toasts{left:auto;right:16px;transform:none;align-items:flex-end;max-width:calc(100vw - 448px)}
+}
