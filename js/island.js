@@ -4,7 +4,7 @@
 "use strict";
 /* 網站版本:每次更新網站,這個數字和 index.html 裡所有的 ?v= 一起加 1。
    瀏覽器若拿暫存的舊首頁配新程式,兩個數字會對不起來(以前會變成 3D 開不了):停用離線暫存、換一個網址重抓首頁;每次開啟最多重抓一次,遊戲紀錄不受影響。 */
-const BUILD=9;
+const BUILD=10;
 { const got=+(/[?&]v=(\d+)/.exec(document.currentScript&&document.currentScript.src||"")||[])[1]||0, u=new URL(location.href), again=u.searchParams.has("fresh");
   if(again){ u.searchParams.delete("fresh"); try{ history.replaceState(null,"",u); }catch(e){} fetch(u,{cache:"reload"}).catch(()=>{}); }      // 順便把暫存的舊首頁換掉,下次就不用再重抓
   else if(got!==BUILD&&navigator.onLine&&location.protocol.startsWith("http")){
@@ -304,12 +304,41 @@ function openWrong(){ const m=document.createElement("div"); m.className="about 
     m.querySelectorAll("[data-w]").forEach(b=>b.onclick=()=>{ const x=wrongInfo(b.dataset.w); if(!x) return; close();
       if(x.kind==="q"){ const qs=list.filter(y=>y.kind==="q").map(y=>y.r); openQ(x.r,qs); } else openAIQ(x.key); }); };
   const close=()=>m.remove(); m.onclick=e=>{ if(e.target===m) close(); }; draw(); document.body.appendChild(m); if(!window.ISLAND_QBANK) qbankLoad().then(()=>{ if(m.isConnected) draw(); }); }
+/* ---------- 回報題目有誤:考古題、AI 猜題(書裡、錯題本、許願池、漂流瓶)答完後,以及情境題的檢討畫面都有 ----------
+   按下去自動帶上是哪一題,整理成一段文字複製起來,由學員自己傳給 Megan(不經過任何伺服器,也不帶名字)。
+   要放按鈕的地方加 rpBtn(key):key 是 "q:115A34"、"ai:resp:3" 或 "or"(剛做完的情境題);點擊由下面的 document 監聽統一處理。 */
+const RP_WHY=["答案有疑問","詳解看不懂或有誤","劑量或數字有誤","題目或選項寫錯字","其他"];
+const rpBtn=(key)=>`<button type="button" class="rpbtn" data-rp="${esc(key)}">🚩 回報題目有誤</button>`;
+const rpPlain=(h)=>String(h).replace(/<[^>]+>/g,"").replace(/\s+/g," ").trim();
+document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-rp]"); if(b) openReport(b.dataset.rp); });
+function openReport(key){ let name="", body="", steps=null;
+  if(key==="or"){ const c=ORS.sc; if(!c) return; name=`模擬手術室 · ${c.title}(${c.id})`; steps=(ORS.log||[]).map(x=>({nid:x.nid,q:rpPlain(x.q),t:rpPlain(x.t),n:x.n})); }
+  else { const x=wrongInfo(key); if(!x) return; name=`${x.tag}(${key.replace(/^(q|ai):/,"")})`; body=rpPlain(x.q); }
+  let why=""; const back=document.activeElement, m=document.createElement("div"); m.className="about report";
+  m.innerHTML=`<div class="box" role="dialog" aria-modal="true" aria-label="回報題目有誤"><button class="x" type="button" aria-label="關閉">✕</button><h2>🚩 回報題目有誤</h2>
+    <p class="rpq"><b>${esc(name)}</b>${body?`<span>${esc(body.slice(0,70))}${body.length>70?"⋯":""}</span>`:""}</p>
+    ${steps?`<label class="rpl" for="rpStep">哪一個狀況?</label><select id="rpStep"><option value="">整題都有關</option>${steps.map((x,i)=>`<option value="${i}">狀況 ${x.n}:${esc(x.t.slice(0,24))}⋯</option>`).join("")}</select>`:""}
+    <span class="rpl">哪裡有問題?</span><div class="rpwhy" role="group" aria-label="哪裡有問題">${RP_WHY.map(w=>`<button type="button" aria-pressed="false" data-why="${w}">${w}</button>`).join("")}</div>
+    <label class="rpl" for="rpTxt">想補充的話(可以不寫)</label><textarea id="rpTxt" rows="3" maxlength="500" placeholder="例如:我查到的劑量是⋯⋯"></textarea>
+    <button type="button" class="rpgo">📋 複製回報文字</button><p class="meta rpnote">複製後貼到 LINE 或其他訊息傳給 Megan。題號已經幫你帶好了。</p><textarea class="rpout" rows="6" readonly hidden aria-label="回報文字"></textarea></div>`;
+  const $m=q=>m.querySelector(q), close=()=>{ m.remove(); window.removeEventListener("keydown",onKey,true); if(back&&back.isConnected) back.focus({preventScroll:true}); };
+  const onKey=e=>{ if(e.key==="Escape"){ e.stopPropagation(); close(); } }; window.addEventListener("keydown",onKey,true);
+  m.onclick=e=>{ if(e.target===m) close(); }; $m(".x").onclick=close;
+  m.querySelectorAll("[data-why]").forEach(b=>b.onclick=()=>{ why=why===b.dataset.why?"":b.dataset.why; m.querySelectorAll("[data-why]").forEach(x=>x.setAttribute("aria-pressed",x.dataset.why===why)); });
+  const text=()=>{ const st=steps&&$m("#rpStep").value!==""?steps[+$m("#rpStep").value]:null, note=$m("#rpTxt").value.trim();
+    return ["【麻醉誘島 題目回報】",`題目:${name}`,st?`狀況:${st.nid}(第 ${st.n} 個)${st.q}\n選的選項:${st.t}`:"",body?`題幹:${body.slice(0,120)}`:"",`問題:${why||"沒有選"}`,note?`補充:${note}`:"",`網站版本:${BUILD}`].filter(Boolean).join("\n"); };
+  $m(".rpgo").onclick=async()=>{ const t=text(); let ok=false; try{ await navigator.clipboard.writeText(t); ok=true; }catch(e){}
+    if(ok){ close(); toast("📋 回報文字複製好了,貼到 LINE 傳給 Megan 就可以囉!謝謝你幫忙把島變更好 🏝️"); return; }
+    // 瀏覽器不讓網頁直接複製時:把文字顯示出來並選取,自己長按複製
+    const o=$m(".rpout"); o.hidden=false; o.value=t; o.focus(); o.select(); try{ ok=document.execCommand("copy"); }catch(e){}
+    if(ok){ close(); toast("📋 回報文字複製好了,貼到 LINE 傳給 Megan 就可以囉!謝謝你幫忙把島變更好 🏝️"); } else $m(".rpnote").textContent="這個瀏覽器不能自動複製,請長按下面的文字,選「全選」再「複製」。"; };
+  document.body.appendChild(m); $m(".x").focus({preventScroll:true}); }
 // 單獨打開一題 AI 猜題(錯題本用)
 function openAIQ(key){ const [sid,i]=key.split(":"), sy=sysById[sid], q=sy&&sy.aiq[+i]; if(!q) return; const LAB="ABCD";
   const m=document.createElement("div"); m.className="modal";
   const draw=(pk)=>{ const dn=pk!==undefined; m.innerHTML=`<div class="mbox" role="dialog" aria-modal="true" aria-label="AI 猜題"><div class="mtop"><span class="mtag">📕 錯題本 · AI 猜題 · ${esc(sy.name)}</span><button class="x" type="button" aria-label="關閉">✕</button></div>
     <p class="qstem">${q.q}</p><div class="opts">${q.o.map((o,k)=>`<button type="button" class="opt${dn&&k===q.a?" right":""}${dn&&k===pk&&pk!==q.a?" wrong":""}" data-k="${k}"${dn?" disabled":""}><b>${LAB[k]}</b><span>${o}</span></button>`).join("")}</div>
-    ${dn?`<div class="ansbox"><div class="ans"><b>正解 ${LAB[q.a]}</b>${pk===q.a?"　答對了。":"　這題再看一次重點。"}<br><span class="qexp">📝 ${q.e}</span></div></div>`:""}
+    ${dn?`<div class="ansbox"><div class="ans"><b>正解 ${LAB[q.a]}</b>${pk===q.a?"　答對了。":"　這題再看一次重點。"}<br><span class="qexp">📝 ${q.e}</span></div>${rpBtn("ai:"+key)}</div>`:""}
     <div class="mfoot"><button class="btn ghost" type="button" data-back>← 回錯題本</button></div></div>`;
     m.querySelector(".x").onclick=close; m.querySelector("[data-back]").onclick=()=>{ close(); openWrong(); };
     m.querySelectorAll(".opt").forEach(b=>b.onclick=()=>{ if(guestNo()) return; const k=+b.dataset.k; AIPICK[key]=k; aiAnswer(key,k); draw(k); }); };
@@ -353,10 +382,12 @@ function orVitHTML(){ const V=ORS.V, cell=(n,v,bad)=>`<div class="${bad?"bad":""
 /* ---------- ACLS:任何情境走到心跳停止,都接進這段流程(依 AHA 成人 ACLS 心跳停止流程;兒童改用 PALS 劑量) ---------- */
 const ACLS_CK=["立即高品質胸外按壓、呼救、接上去顫器","正確判讀可電擊/不可電擊心律","電擊與 epinephrine 的時機正確","每 2 分鐘檢查心律、按壓少中斷","依 H 與 T 找並處理可逆原因","恢復循環後的照護"];
 function aclsNodes(sc){ const A=sc.acls||{rhythm:"vf"}, P=!!A.peds, kg=A.kg||20, dead="dead";
-  const cpr=P?"立刻開始高品質胸外按壓(100–120 次/分、胸廓前後徑約 1/3、每次完全回彈、兩人急救 15:2,插管後持續按壓並每 2–3 秒通氣一次)、呼救、接上去顫器":"立刻開始高品質胸外按壓(100–120 次/分、深 5–6 cm、每次完全回彈、儘量不中斷),呼叫急救小組,接上去顫器";
-  const epi=A.epi||(P?`epinephrine 0.01 mg/kg(${(kg*.01).toFixed(2)} mg)IV,每 3–5 分鐘一次`:"epinephrine 1 mg IV,之後每 3–5 分鐘一次");
-  const sh1=P?`電擊 2 J/kg(${kg*2} J)`:"電擊一次(雙相 120–200 J,依機型建議;不確定就用最大能量)", sh2=P?`電擊 4 J/kg(${kg*4} J)`:"再電擊一次(同等或更高能量)";
-  const aa=A.aa||(P?`amiodarone 5 mg/kg(${kg*5} mg)IV 或 lidocaine 1 mg/kg`:"amiodarone 300 mg IV(或 lidocaine 1–1.5 mg/kg)");
+  // 選項長短要相近(不能看長度就猜到正解),所以劑量與做法的細節寫在詳解 fb,不放在選項裡
+  const cpr="呼救,立刻開始高品質胸外按壓、儘量不中斷,同時接上去顫器";
+  const cprD=P?"按壓 100–120 次/分、深度約胸廓前後徑 1/3、每次完全回彈;兩人急救 15:2,插管後持續按壓並每 2–3 秒通氣一次。":"按壓 100–120 次/分、深 5–6 cm、每次完全回彈。";
+  const epi=P?"epinephrine 0.01 mg/kg":A.epi?"小劑量 epinephrine":"epinephrine 1 mg", epiS=/^[a-z]/.test(epi)?" ":"", epiD=A.epi||(P?`epinephrine 0.01 mg/kg(${(kg*.01).toFixed(2)} mg)IV,每 3–5 分鐘一次`:"epinephrine 1 mg IV,之後每 3–5 分鐘一次");
+  const sh1=P?`電擊 2 J/kg(${kg*2} J)`:"電擊一次(雙相 120–200 J)", sh1D=P?"":"能量依機型建議,不確定就用最大能量。", sh2D=P?`第二次用 4 J/kg(${kg*4} J)。`:"第二次用同等或更高能量。";
+  const aa=P?"amiodarone 5 mg/kg":"amiodarone 300 mg", aaD=A.aa||(P?`amiodarone 5 mg/kg(${kg*5} mg)IV 或 lidocaine 1 mg/kg`:"amiodarone 300 mg IV(或 lidocaine 1–1.5 mg/kg)");
   const fx=A.fix||"處理可逆原因";
   const vfV={hr:200,sbp:22,dbp:10,spo2:0,etco2:14,rr:0,skin:"cyan",alarm:true,shake:false,rhythm:"vf"};
   const peaV={hr:48,sbp:0,dbp:0,spo2:0,etco2:12,rr:0,skin:"cyan",alarm:true,shake:false,rhythm:"pea"};
@@ -364,69 +395,69 @@ function aclsNodes(sc){ const A=sc.acls||{rhythm:"vf"}, P=!!A.peds, kg=A.kg||20,
     v:{hr:108,sbp:86,dbp:50,spo2:94,etco2:40,rr:12,skin:"pale",alarm:true,rhythm:"sinus"},
     q:"恢復循環後的照護,何者正確?",
     options:[
-      {t:"給 100% O₂ 讓 SpO₂ 維持 100%,並過度換氣把 PaCO₂ 降到 25 mmHg",to:dead,fb:"高氧與過度換氣都對腦不好;腦血管收縮加上反覆低血壓,病人再次心跳停止,這次沒有救回來。"},
-      {t:"維持 SpO₂ 92–98%、PaCO₂ 35–45 mmHg;以輸液與升壓劑維持收縮壓 ≥90、平均動脈壓 ≥65 mmHg;12 導程心電圖;處理原因("+fx+");昏迷者做目標溫度管理並避免發燒,送加護病房",ok:true,to:"win",ck:["a5"],fb:"正確。恢復循環後的重點是避免缺氧與高氧、維持灌流、處理原因、保護腦部。"},
-      {t:"血壓 86/50 還可以,先觀察不處理",to:dead,fb:"恢復循環後的低血壓會讓腦與心臟再次缺血,病人再度心跳停止,這次沒有救回來。"},
-      {t:"既然救回來了,立刻拔管送一般病房",to:dead,fb:"病人仍昏迷、循環不穩,拔管後呼吸道阻塞並再次心跳停止。"}
+      {t:"SpO₂ 維持 100%、PaCO₂ 降到 25 保護大腦,平均動脈壓 ≥65,送加護病房",to:dead,fb:"高氧與過度換氣都對腦不好;腦血管收縮加上反覆低血壓,病人再次心跳停止,這次沒有救回來。"},
+      {t:"SpO₂ 92–98%、PaCO₂ 35–45,平均動脈壓 ≥65,處理原因,送加護病房",ok:true,to:"win",ck:["a5"],fb:"正確。恢復循環後的重點是避免缺氧與高氧、維持灌流(收縮壓 ≥90)、做 12 導程心電圖、處理原因("+fx+"),昏迷者做目標溫度管理並避免發燒。"},
+      {t:"SpO₂ 92–98%、PaCO₂ 35–45,血壓 86/50 可以接受,送加護病房觀察",to:dead,fb:"恢復循環後的低血壓會讓腦與心臟再次缺血,病人再度心跳停止,這次沒有救回來。"},
+      {t:"SpO₂ 92–98%、平均動脈壓 ≥65,先拔管評估意識,穩定就送一般病房",to:dead,fb:"病人仍昏迷、循環不穩,拔管後呼吸道阻塞並再次心跳停止。"}
     ]};
   if(A.rhythm==="vf") return {
     cpr:{ story:"病人沒有脈搏。監視器是不規則、沒有 QRS 波的波形。",v:vfV,
       q:"第一步最適當的處置是?",
       options:[
-        {t:"先給 "+(P?"epinephrine":"epinephrine 1 mg")+",看反應再決定要不要按壓",to:dead,fb:"每延遲一分鐘按壓與電擊,存活率就明顯下降。"},
-        {t:cpr,ok:true,to:"v2",ck:["a0"],fb:"正確。發現沒有脈搏就立刻按壓、呼救,並盡快接上去顫器。"},
-        {t:"先做 12 導程心電圖確認心律",to:dead,fb:"心跳停止時不做 12 導程,延誤按壓與電擊。"},
-        {t:"給 atropine 1 mg",to:dead,fb:"Atropine 不在心跳停止的流程裡,而且延誤了按壓與電擊。"}
+        {t:"呼救,接上去顫器,先給 epinephrine,2 分鐘後再看要不要按壓",to:dead,fb:"每延遲一分鐘按壓與電擊,存活率就明顯下降。"},
+        {t:cpr,ok:true,to:"v2",ck:["a0"],fb:"正確。發現沒有脈搏就立刻按壓、呼救,並盡快接上去顫器。"+cprD},
+        {t:"呼救,先做 12 導程心電圖確認是哪一種心律,再決定要不要按壓",to:dead,fb:"心跳停止時不做 12 導程,延誤按壓與電擊。"},
+        {t:"呼救,接上去顫器,先給 atropine 與純氧,看心律有沒有變化",to:dead,fb:"Atropine 不在心跳停止的流程裡,而且延誤了按壓與電擊。"}
       ]},
     v2:{ story:"去顫器貼片貼好了,按壓中短暫停下來看心律:心室顫動。",v:vfV,
       q:"下一步是?",
       options:[
-        {t:"做同步電擊(synchronized cardioversion)",to:dead,fb:"心室顫動沒有 QRS 波可以同步,機器不會放電,延誤了電擊。"},
-        {t:"先摸脈搏 1 分鐘確認",to:dead,fb:"心律已經看到了,檢查脈搏不超過 10 秒;延誤電擊。"},
-        {t:sh1+",電擊後立刻接續按壓 2 分鐘,不先檢查脈搏與心律",ok:true,to:"v3",ck:["a1","a3"],fb:"正確。可電擊心律盡快電擊,電擊後直接按壓,不要停下來看。"},
-        {t:"給 amiodarone 後再電擊",to:dead,fb:"可電擊心律第一優先是電擊,不是藥物。"}
+        {t:"充電後做同步電擊,電擊完立刻接續按壓 2 分鐘再看心律",to:dead,fb:"心室顫動沒有 QRS 波可以同步,機器不會放電,延誤了電擊。"},
+        {t:"先花 1 分鐘仔細摸脈搏,確認真的沒有再去顫,之後接續按壓",to:dead,fb:"心律已經看到了,檢查脈搏不超過 10 秒;延誤電擊。"},
+        {t:sh1+",之後立刻接續按壓 2 分鐘再看心律",ok:true,to:"v3",ck:["a1","a3"],fb:"正確。可電擊心律盡快電擊,電擊後直接按壓,不要停下來檢查脈搏與心律。"+sh1D},
+        {t:"先給 amiodarone,按壓 2 分鐘讓藥物循環之後,再做去顫",to:dead,fb:"可電擊心律第一優先是電擊,不是藥物。"}
       ]},
     v3:{ story:"按壓 2 分鐘後檢查心律:仍是心室顫動。已有靜脈管路,病人已插管、EtCO₂ 18 mmHg。",v:vfV,
       q:"下一步是?",
       options:[
-        {t:sh2+",立刻繼續按壓;按壓中給 "+epi+";插管後持續按壓不中斷,每 6 秒給一次通氣",ok:true,to:"v4",ck:["a2","a3"],fb:"正確。第二次電擊後開始給 epinephrine,按壓不為了給藥或通氣而中斷。"},
-        {t:"改用 vasopressin 40 U 取代 epinephrine",to:dead,fb:"Epinephrine 才是建議的血管加壓劑,vasopressin 不建議取代或合併使用。"},
-        {t:"停止按壓 30 秒,讓大家確認管路與用藥",to:dead,fb:"按壓中斷讓冠狀動脈與腦灌流歸零,存活率下降。"},
-        {t:"給 sodium bicarbonate 與 calcium 作為常規急救藥",to:dead,fb:"心跳停止時不常規給 bicarbonate 與 calcium(除非有特定原因,例如高血鉀)。"}
+        {t:"再電擊一次,立刻繼續按壓,按壓中給"+epiS+epi,ok:true,to:"v4",ck:["a2","a3"],fb:"正確。第二次電擊後開始給 epinephrine,按壓不為了給藥或通氣而中斷。"+sh2D+epiD+(P?"。":";插管後每 6 秒給一次通氣。")},
+        {t:"再電擊一次,立刻繼續按壓,按壓中改給 vasopressin 40 U",to:dead,fb:"Epinephrine 才是建議的血管加壓劑,vasopressin 不建議取代或合併使用。"},
+        {t:"再電擊一次,停 30 秒確認管路與心律,再按壓並給 epinephrine",to:dead,fb:"按壓中斷讓冠狀動脈與腦灌流歸零,存活率下降。"},
+        {t:"再電擊一次,立刻繼續按壓,常規給 bicarbonate 與 calcium",to:dead,fb:"心跳停止時不常規給 bicarbonate 與 calcium(除非有特定原因,例如高血鉀)。"}
       ]},
     v4:{ story:"又過了 2 分鐘,仍是心室顫動(已電擊 2 次、給過一次 epinephrine)。",v:vfV,
       q:"下一步是?",
       options:[
-        {t:"已經急救 6 分鐘,停止急救",to:dead,fb:"頑固性心室顫動仍有機會救回,而且原因還沒處理。"},
-        {t:"不再電擊,改只給藥物",to:dead,fb:"心室顫動時電擊是最有效的處置,不能停。"},
-        {t:"給 adenosine 6 mg",to:dead,fb:"Adenosine 用於穩定的心室上頻脈,對心室顫動沒有作用。"},
-        {t:"再電擊,繼續按壓;給 "+aa+";同時依 H 與 T 找可逆原因並處理:"+fx,ok:true,to:"rosc",ck:["a2","a4"],fb:"正確。第三次電擊後給抗心律不整藥,同時一定要處理造成心跳停止的原因。"}
+        {t:"已經急救 6 分鐘還是沒有反應,和團隊確認後停止急救,通知家屬",to:dead,fb:"頑固性心室顫動仍有機會救回,而且原因還沒處理。"},
+        {t:"不再電擊,繼續按壓,給 "+aa+",依 H 與 T 找可逆原因",to:dead,fb:"心室顫動時電擊是最有效的處置,不能停。"},
+        {t:"再電擊,繼續按壓,給 adenosine 6 mg,依 H 與 T 找可逆原因",to:dead,fb:"Adenosine 用於穩定的心室上頻脈,對心室顫動沒有作用。"},
+        {t:"再電擊,繼續按壓,給 "+aa+",依 H 與 T 找可逆原因",ok:true,to:"rosc",ck:["a2","a4"],fb:"正確。第三次電擊後給抗心律不整藥,同時一定要處理造成心跳停止的原因:"+fx+"。抗心律不整藥:"+aaD+"。"}
       ]},
     rosc};
   return {
     cpr:{ story:P?"心跳掉到 40 次/分以下,摸不到脈搏,病人沒有反應。":"病人沒有脈搏。",v:peaV,
       q:"第一步最適當的處置是?",
       options:[
-        {t:"先給 atropine,看心跳會不會回來",to:dead,fb:(P?"兒童心跳 <60 次/分合併灌流不良就要開始按壓;":"")+"延誤按壓,存活率明顯下降。"},
-        {t:"先插管(或重新確認管路)再開始按壓",to:dead,fb:"按壓不能等呼吸道處理完才開始。"},
-        {t:cpr,ok:true,to:"p2",ck:["a0"],fb:"正確。"+(P?"兒童心跳 <60 次/分合併灌流不良,給氧通氣後仍未改善就開始按壓。":"發現沒有脈搏就立刻按壓、呼救、接去顫器。")},
-        {t:"先量一次血壓確認",to:dead,fb:"心跳停止的判斷不靠血壓計,延誤了按壓。"}
+        {t:"呼救,接上去顫器,先給 atropine 看心跳會不會回來,再按壓",to:dead,fb:(P?"兒童心跳 <60 次/分合併灌流不良就要開始按壓;":"")+"延誤按壓,存活率明顯下降。"},
+        {t:"呼救,先插管或重新確認管路、給純氧,通氣順了再開始按壓",to:dead,fb:"按壓不能等呼吸道處理完才開始。"},
+        {t:cpr,ok:true,to:"p2",ck:["a0"],fb:"正確。"+(P?"兒童心跳 <60 次/分合併灌流不良,給氧通氣後仍未改善就開始按壓。":"發現沒有脈搏就立刻按壓、呼救、接去顫器。")+cprD},
+        {t:"呼救,先重新量一次血壓、換血氧夾,確定不是訊號問題再按壓",to:dead,fb:"心跳停止的判斷不靠血壓計,延誤了按壓。"}
       ]},
     p2:{ story:"去顫器接好,按壓中短暫停下來看心律:監視器上有規則的 QRS 波,但摸不到脈搏(無脈性電氣活動)。",v:peaV,
       q:"下一步是?",
       options:[
-        {t:"電擊 200 J",to:dead,fb:"無脈性電氣活動與心搏停止是不可電擊的心律。"},
-        {t:"不可電擊心律:繼續按壓,盡快給 "+epi+";每 2 分鐘檢查心律",ok:true,to:"p3",ck:["a1","a2","a3"],fb:"正確。不可電擊心律盡快給 epinephrine。"},
-        {t:"給 atropine 1 mg,每 3–5 分鐘重複",to:dead,fb:"Atropine 已經不在無脈性電氣活動與心搏停止的流程裡。"},
-        {t:"放經皮心律調節器",to:dead,fb:"心跳停止時經皮心律調節沒有效果,還延誤了按壓與 epinephrine。"}
+        {t:P?`電擊 2 J/kg(${kg*2} J),之後立刻接續按壓,2 分鐘後檢查心律`:"電擊 200 J,之後立刻接續按壓,2 分鐘後再檢查一次心律",to:dead,fb:"無脈性電氣活動與心搏停止是不可電擊的心律。"},
+        {t:"繼續按壓,盡快給"+epiS+epi+",每 2 分鐘檢查心律",ok:true,to:"p3",ck:["a1","a2","a3"],fb:"正確。這是不可電擊的心律,繼續按壓並盡快給藥:"+epiD+"。"},
+        {t:"繼續按壓,給 atropine 每 3–5 分鐘重複,每 2 分鐘檢查心律",to:dead,fb:"Atropine 已經不在無脈性電氣活動與心搏停止的流程裡。"},
+        {t:"繼續按壓,接經皮心律調節器把心跳拉上來,再檢查一次心律",to:dead,fb:"心跳停止時經皮心律調節沒有效果,還延誤了按壓與 epinephrine。"}
       ]},
     p3:{ story:"按壓 2 分鐘後檢查心律:仍是無脈性電氣活動。",v:peaV,
       q:"下一步是?",
       options:[
-        {t:"給 amiodarone 300 mg",to:dead,fb:"抗心律不整藥用在可電擊心律,不是無脈性電氣活動。"},
-        {t:"停止按壓,等心臟超音波確認",to:dead,fb:"超音波可以輔助找原因,但不能讓按壓長時間中斷。"},
-        {t:"繼續按壓與 epinephrine,同時依 H 與 T 找可逆原因並處理:"+fx,ok:true,to:"rosc",ck:["a3","a4"],fb:"正確。無脈性電氣活動能不能救回來,關鍵在找到並處理原因。"},
-        {t:"已經按壓 4 分鐘,停止急救",to:dead,fb:"原因還沒處理就放棄,太早了。"}
+        {t:"繼續按壓與 epinephrine,加上 "+aa+",再看心律",to:dead,fb:"抗心律不整藥用在可電擊心律,不是無脈性電氣活動。"},
+        {t:"先停止按壓讓心臟超音波看清楚,找到可逆原因之後再繼續急救",to:dead,fb:"超音波可以輔助找原因,但不能讓按壓長時間中斷。"},
+        {t:"繼續按壓與 epinephrine,依 H 與 T 找出可逆原因並處理",ok:true,to:"rosc",ck:["a3","a4"],fb:"正確。無脈性電氣活動能不能救回來,關鍵在找到並處理原因:"+fx+"。"},
+        {t:"已經按壓 4 分鐘還是沒有脈搏,和團隊確認後停止急救,通知家屬",to:dead,fb:"原因還沒處理就放棄,太早了。"}
       ]},
     rosc};
 }
@@ -528,7 +559,7 @@ function orRender(){ const c=ORS.sc, nd=ORS.nodes[ORS.node], P=$("orPanel"), L=O
     if(HELP_RE.test(o.t)) orCallHelp();
     if(/電擊/.test(o.t)&&!/不可電擊|同步|不再電擊|改只給藥/.test(o.t)){ const w=window.__world; w&&w.orShock&&w.orShock(); orFlash(); }
     ORS.last={cls:o.ok||o.rescue?"ok":"no", icon:boss?"👨‍⚕️ 主治醫師:":o.ok?"✅ ":o.rescue?"🩹 救回來了。":o.to==="dead"?"💔 ":o.to==="cpr"?"🚨 ":"⚠️ ", fb:o.fb||""};
-    (ORS.log=ORS.log||[]).push({n:ORS.n, q:nd.q, t:o.t, ...ORS.last});   // 過程中不顯示對錯,結束後一起檢討
+    (ORS.log=ORS.log||[]).push({n:ORS.n, nid:ORS.node, q:nd.q, t:o.t, ...ORS.last});   // 過程中不顯示對錯,結束後一起檢討
     // 一選完,病人立刻有反應,直接進到下一個狀況
     if(o.to==="dead"||o.to==="win") ORS.tRun=false;
     if(o.to==="dead"){ orSetTarget(ORVF); setTimeout(()=>orEnd(false,o.fb),900); P.querySelectorAll(".opt").forEach(x=>x.disabled=true); b.classList.add("no"); return; }
@@ -664,7 +695,7 @@ function orEnd(win,why){ const c=ORS.sc, P=$("orPanel"); const tu=win==="time"; 
       <div class="nav"><button type="button" id="orAgain">${win?"再做一次":"重新挑戰"}</button>${OR_SCENARIOS.length>1?`<button type="button" class="sec" id="orNextS">下一個情境</button>`:""}<button type="button" class="sec" id="orBack">情境清單</button></div>
     </div><div><div class="q">OSCE 評分表:做到 ${got} / ${c.checklist.length} 項${win&&ORS.miss?`(中途選錯 ${ORS.miss} 次)`:""}</div>${list(c.checklist,i=>ORS.ck.has(i))}
       ${(ORS.log||[]).length?`<div class="q">逐步檢討</div><ol class="rev">${ORS.log.map(r=>`<li class="${r.cls}"><b>${r.icon}${r.t}</b><span>${r.fb}</span></li>`).join("")}</ol>`:""}
-      ${ORS.acls?`<div class="q">${c.acls&&c.acls.peds?"PALS":"ACLS"} 評分:做到 ${ACLS_CK.filter((_,i)=>ORS.ck.has("a"+i)).length} / ${ACLS_CK.length} 項</div>${list(ACLS_CK,i=>ORS.ck.has("a"+i))}`:""}${orBonusEnd(c)}${orAssistHTML(true)}</div></div>`;
+      ${ORS.acls?`<div class="q">${c.acls&&c.acls.peds?"PALS":"ACLS"} 評分:做到 ${ACLS_CK.filter((_,i)=>ORS.ck.has("a"+i)).length} / ${ACLS_CK.length} 項</div>${list(ACLS_CK,i=>ORS.ck.has("a"+i))}`:""}${orBonusEnd(c)}${orAssistHTML(true)}${rpBtn("or")}</div></div>`;
   P.scrollTop=0; orWire(P); netSendOR("end"); const q=(id,f)=>{ const e=P.querySelector("#"+id); if(e) e.onclick=f; };
   const pickNext=()=>{ const all=OR_SCENARIOS.map((_,i)=>i).filter(i=>i!==ORS.idx); return all[Math.floor(Math.random()*all.length)]; };
   q("orAgain",()=>orStart(ORS.idx)); q("orNextS",()=>orStart(pickNext())); q("orBack",orMenu); }
@@ -938,7 +969,7 @@ function openQ(r,list){
     const ok=q.a.includes(pick);
     // 詳解下方列出書庫裡收錄這題的主題,點一下直接打開那本書複習
     const tps=T.filter(t=>(t.refs||[]).includes(r)).slice(0,4);
-    m.querySelector(".ansbox").innerHTML=`<div class="ans"><b>官方答案 ${q.a.map(k=>LAB[k]).join("、")}</b>${pick<0?"":ok?"　答對了。":"　這題再看一次重點。"}${q.e?`<br><span class="qexp">📝 詳解:${q.e}</span>`:""}${tps.length?`<div class="qbooks">📖 書庫裡的相關主題:${tps.map(t=>`<button type="button" class="qbook" data-book="${t.id}">${t.name}</button>`).join("")}</div>`:""}</div>`;
+    m.querySelector(".ansbox").innerHTML=`<div class="ans"><b>官方答案 ${q.a.map(k=>LAB[k]).join("、")}</b>${pick<0?"":ok?"　答對了。":"　這題再看一次重點。"}${q.e?`<br><span class="qexp">📝 詳解:${q.e}</span>`:""}${tps.length?`<div class="qbooks">📖 書庫裡的相關主題:${tps.map(t=>`<button type="button" class="qbook" data-book="${t.id}">${t.name}</button>`).join("")}</div>`:""}</div>${rpBtn("q:"+r)}`;
     m.querySelectorAll("[data-book]").forEach(b=>b.onclick=()=>{ const id=b.dataset.book; close(); openBook(id); });
     m.querySelector("#reveal").disabled=true;
     if(ok){ done.add(r); saveDone(); document.querySelectorAll(`.qchip[data-ref="${r}"]`).forEach(c=>c.classList.add("done")); wrongDel("q:"+r); award("q:"+r); } else if(pick>=0){ wrongAdd("q:"+r); wrongAns(); } };
@@ -957,7 +988,7 @@ function aiHTML(t,whole){
   const qs=list.map(({sid,i},n)=>{ const q=sysById[sid].aiq[i]; const key=sid+":"+i; const p=AIPICK[key]; const dn=p!==undefined;
     return `<div class="aq" data-key="${key}"><div class="aqs"><span class="aqn">${n+1}</span>${q.q}</div>
       <div class="opts">${q.o.map((o,k)=>`<button type="button" class="opt${dn&&k===q.a?" right":""}${dn&&k===p&&p!==q.a?" wrong":""}" data-k="${k}"${dn?" disabled":""}><b>${LAB[k]}</b><span>${o}</span></button>`).join("")}</div>
-      ${dn?`<div class="ans"><b>${p===q.a?"答對了":"正解 "+LAB[q.a]}</b>　${q.e}${q.refs.length?`<div class="simref">相似考古題:`:""}${q.refs.map(r=>{const k=refInfo(r);return `<button type="button" class="qchip${done.has(r)?" done":""}" data-ref="${r}">${k.y} ${k.s} ${k.n}</button>`;}).join("")}${q.refs.length?"</div>":""}</div>`:""}</div>`; }).join("");
+      ${dn?`<div class="ans"><b>${p===q.a?"答對了":"正解 "+LAB[q.a]}</b>　${q.e}${q.refs.length?`<div class="simref">相似考古題:`:""}${q.refs.map(r=>{const k=refInfo(r);return `<button type="button" class="qchip${done.has(r)?" done":""}" data-ref="${r}">${k.y} ${k.s} ${k.n}</button>`;}).join("")}${q.refs.length?"</div>":""}</div>${rpBtn("ai:"+key)}`:""}</div>`; }).join("");
   const keys=list.map(({sid,i})=>sid+":"+i); const ans=keys.filter(k=>AIPICK[k]!==undefined);
   const ok=ans.filter(k=>{ const [sid,i]=k.split(":"); return sysById[sid].aiq[+i].a===AIPICK[k]; }).length;
   return {n:list.length, own:own.length>0, html:`${own.length||whole?"":`<p class="meta">這個主題沒有專屬猜題,以下是${s.name}街區的全部 AI 猜題。</p>`}
@@ -4763,7 +4794,7 @@ async function buildWorld(){
       P.innerHTML=`<button type="button" class="x" data-wx aria-label="關閉">✕</button><div class="kick">${opt?"🤿 浮潛 · 漂流瓶":"⛲ 許願池"} · ${sy.name}</div><h3>${opt?"漂流瓶裡有一張小紙條,是一題":"丟了一枚硬幣,抽到一題"}</h3>
         <div class="pt">答對可得金幣(和書裡的 AI 猜題共用,同一題只算一次)</div><div class="q">${q.q}</div>`+
         q.o.map((o,k)=>`<button type="button" class="opt${dn&&k===q.a?" ok":""}${dn&&k===pk&&pk!==q.a?" no":""}" data-wk="${k}"${dn?" disabled":""}><b>${LAB[k]}</b><span>${o}</span></button>`).join("")+
-        (dn?`<div class="fb ${pk===q.a?"ok":"no"}"><b>${pk===q.a?"答對了!":"正解 "+LAB[q.a]}</b>　${q.e}</div>`:"")+
+        (dn?`<div class="fb ${pk===q.a?"ok":"no"}"><b>${pk===q.a?"答對了!":"正解 "+LAB[q.a]}</b>　${q.e}</div>${rpBtn("ai:"+key)}`:"")+
         (dn?`<div class="nav">${topic?`<button type="button" data-wbook>📖 去讀這本書</button>`:""}${opt?"":`<button type="button"${topic?' class="sec"':""} data-wagain>🪙 再許一個願</button>`}</div>`:""); };
     draw(); P.hidden=false; P.scrollTop=0;
     P.onclick=(e)=>{ const b=e.target.closest("button"); if(!b) return;

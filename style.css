@@ -936,3 +936,18 @@ body:has(#orPanel:not([hidden])) :is(.hud.hint,.hud.reset){display:none}
 .hud.useexit.snowbtn.now{animation:snowbtn 1.1s ease-in-out infinite}
 @keyframes snowbtn{0%,100%{transform:translateX(-50%) scale(1)}50%{transform:translateX(-50%) scale(1.09)}}
 @media (prefers-reduced-motion:reduce){.hud.useexit.snowbtn.now{animation:none}}
+
+/* ---------- 回報題目有誤 ---------- */
+.rpbtn{display:inline-flex;align-items:center;min-height:40px;margin-top:8px;padding:6px 14px;font:inherit;font-size:13.5px;color:var(--ink-2);background:#fff;border:1.5px solid #EADFD0;border-radius:999px;cursor:pointer}
+.rpbtn:hover{border-color:var(--accent);background:#FDEFF3}
+.about.report{z-index:46}
+.report .rpq{margin:0 0 6px;padding:10px 12px;border-radius:12px;background:#F6F1EA;font-size:14px;line-height:1.55}
+.report .rpq b,.report .rpq span{display:block} .report .rpq span{color:var(--ink-2);font-size:13.5px}
+.report .rpl{display:block;margin:12px 0 6px;font-size:14px;font-weight:600;color:var(--ink)}
+.report .rpwhy{display:flex;flex-wrap:wrap;gap:8px}
+.report .rpwhy button{min-height:40px;padding:6px 14px;font:inherit;font-size:14px;color:var(--ink);background:#fff;border:1.5px solid #EADFD0;border-radius:999px;cursor:pointer}
+.report .rpwhy button[aria-pressed="true"]{border-color:#2E7D6E;background:#E6F6EE;font-weight:600}
+.report select,.report textarea{box-sizing:border-box;width:100%;min-height:44px;padding:9px 12px;font:inherit;font-size:16px;color:var(--ink);background:#fff;border:1.5px solid #EADFD0;border-radius:12px}
+.report textarea{resize:vertical} .report .rpout{margin-top:8px}
+.report .rpgo{display:block;width:100%;min-height:46px;margin-top:14px;font:inherit;font-size:16px;font-weight:600;color:#fff;background:#2E7D6E;border:0;border-radius:999px;cursor:pointer}
+.report .rpnote{margin:8px 0 0;text-align:center}
